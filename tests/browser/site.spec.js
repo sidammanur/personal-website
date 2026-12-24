@@ -203,7 +203,7 @@ test('sound turns on and off, and starts off every time', async ({ page }) => {
   await expect(button).toHaveText('turn sound on');
   await button.click();
   await expect(button).toHaveText('mute');
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toHaveCSS('background-color', 'rgb(226, 189, 114)');
   await button.click();
   await expect(button).toHaveText('turn sound on');
 });

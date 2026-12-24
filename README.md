@@ -20,7 +20,7 @@ It's plain HTML, CSS and JavaScript, and there's no build step. Everything in `s
 npm start        # http://localhost:8080
 ```
 
-That only needs Python 3. The tests need Node:
+That needs npm and Python 3. The tests need a few packages as well:
 
 ```sh
 npm install
@@ -30,8 +30,8 @@ npm test
 
 ## Change it
 
-- **Text:** `site/index.html`, including the notes for each object. Part names have to match the ones in `site/js/bench/models.js`.
-- **Colors and type sizes:** `site/css/tokens.css`. Colors drawn on the canvases are at the top of the scripts that draw them.
+- **Text:** `site/index.html`, including the notes for each object. Part names have to match the ones in `site/js/bench/models.js`. Button labels that change are in `site/js/chip/view.js` and `site/js/field/view.js`, and the names on the chip are in `site/js/chip/layout.js`.
+- **Colors and type sizes:** `site/css/tokens.css`. Colors drawn on the canvases are in `site/js/`: the chip's blocks in `chip/layout.js`, the objects in `bench/models.js`, and the rest in the scripts that draw them.
 - **The site's address:** the canonical link, social image tag and structured data in `site/index.html`, plus `site/404.html`, `site/sitemap.xml` and `site/robots.txt`.
 
 ## Credits

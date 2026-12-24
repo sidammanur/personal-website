@@ -123,7 +123,7 @@ html:not(.js) .needs-js { display: none; }
   background: var(--plum-900);
   color: var(--cream-100);
 }
-.sound[aria-pressed='true'] { background: var(--gold-400); color: var(--plum-900); }
+.sound-on { background: var(--gold-400); color: var(--plum-900); }
 
 /* ---- frame fields ---- */
 .field {

@@ -174,7 +174,8 @@ export function startChip(reducedMotion) {
 
   soundButton.addEventListener('click', () => {
     const on = sound.toggle();
-    soundButton.setAttribute('aria-pressed', String(on));
+    // The label already says what a press will do, so aria-pressed would contradict it.
+    soundButton.classList.toggle('sound-on', on);
     soundButton.textContent = on ? 'mute' : 'turn sound on';
     if (on) sound.pluck(0);
   });
