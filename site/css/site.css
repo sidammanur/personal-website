@@ -110,20 +110,22 @@ html:not(.js) .needs-js { display: none; }
   color: var(--cream-300);
   font-size: var(--size-small);
 }
-.chip-caption span { background: var(--plum-900); }
+.chip-caption > :first-child { background: var(--plum-900); }
+.chip-buttons { display: flex; gap: 8px; }
 /* Below this the chip drops under the text and has no wires. */
 @media (max-width: 896px) {
-  .chip-caption span { display: none; }
+  .chip-caption > :first-child { display: none; }
 }
-.sound {
+.chip-buttons button {
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0 16px;
+  white-space: nowrap;
   border: 1px solid var(--gold-500);
   border-radius: var(--radius);
   background: var(--plum-900);
   color: var(--cream-100);
 }
-.sound-on { background: var(--gold-400); color: var(--plum-900); }
+.chip-buttons .sound-on { background: var(--gold-400); color: var(--plum-900); }
 
 /* ---- frame fields ---- */
 .field {
@@ -230,6 +232,10 @@ html:not(.js) .needs-js { display: none; }
 .bench { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 48px; margin-top: 20px; }
 .bench-view { flex: 999 1 520px; min-width: 0; }
 .stage { position: relative; height: clamp(360px, 42vw, 540px); }
+/* The pencil lies on its side, so on a phone it needs less height. */
+@media (max-width: 560px) {
+  .stage-flat { height: 230px; }
+}
 .stage canvas { cursor: grab; touch-action: pan-y; }
 .apart { display: flex; align-items: center; gap: 14px; }
 .apart label { flex: none; }
@@ -287,5 +293,7 @@ html:not(.js) .needs-js { display: none; }
 .contact .links { gap: 4px 36px; font-size: var(--size-contact); }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Nothing moves, so there is nothing to pause. */
+  #motion { display: none; }
   .row li.flash { animation: none; }
 }

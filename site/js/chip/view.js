@@ -31,6 +31,7 @@ export function startChip(reducedMotion) {
   const chip = byId('chip');
   const text = byId('intro-text');
   const soundButton = byId('sound');
+  const motionButton = byId('motion');
   const items = [0, 1, 2, 3, 4, 5].map((i) => /** @type {HTMLElement} */ (intro.querySelector(`[data-wire="${i}"]`)));
   const links = /** @type {HTMLAnchorElement[]} */ ([...chip.children]);
   const sound = createSound();
@@ -40,11 +41,15 @@ export function startChip(reducedMotion) {
   /** @type {ReturnType<typeof createBursts>} */
   let bursts;
   let visible = false;
+  let paused = false;
   let frame = 0;
   let lastFrame = 0;
   let active = -1;
   let pointer = { x: NOWHERE, y: NOWHERE };
   let overChip = false;
+
+  /** Paused looks and acts just like reduced motion: pointing at things still lights them. */
+  const resting = () => paused || reducedMotion.matches;
 
   function measure() {
     const box = boxWithin(chip, intro);
@@ -82,7 +87,7 @@ export function startChip(reducedMotion) {
   }
 
   function render(now) {
-    const still = reducedMotion.matches;
+    const still = resting();
     glow(still);
     if (!still) bursts.step(now);
     for (const jump of layout.jumps) jump.heat = still ? 0 : jump.heat * 0.93;
@@ -95,13 +100,13 @@ export function startChip(reducedMotion) {
   function tick(now) {
     frame = 0;
     if (!visible) return;
-    if (reducedMotion.matches || now - lastFrame >= FRAME_MS) {
+    if (resting() || now - lastFrame >= FRAME_MS) {
       lastFrame = now;
       render(now);
     }
-    if (!reducedMotion.matches) wake();
+    if (!resting()) wake();
   }
-  /** Ask for one more frame. With reduced motion that's all that ever runs. */
+  /** Ask for one more frame. At rest that's all that ever runs. */
   function wake() {
     if (!frame && visible) frame = requestAnimationFrame(tick);
   }
@@ -170,6 +175,12 @@ export function startChip(reducedMotion) {
       void row.offsetWidth; // restart the animation
       row.classList.add('flash');
     });
+  });
+
+  motionButton.addEventListener('click', () => {
+    paused = !paused;
+    motionButton.textContent = paused ? 'play motion' : 'pause motion';
+    wake();
   });
 
   soundButton.addEventListener('click', () => {

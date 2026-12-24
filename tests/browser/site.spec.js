@@ -307,6 +307,34 @@ test('sound turns on and off, and starts off every time', async ({ page }) => {
   await expect(button).toHaveText('turn sound on');
 });
 
+test('the chip stops moving when paused, still lights up, and starts again', async ({ page }) => {
+  await ready(page);
+  const button = page.locator('#motion');
+  const chip = () => page.evaluate(() => document.getElementById('chip-canvas').toDataURL());
+  const moves = async () => { const before = await chip(); await page.waitForTimeout(400); return await chip() !== before; };
+  await expect(button).toHaveText('pause motion');
+  expect(await moves()).toBe(true);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveText('play motion');
+  await page.waitForTimeout(100);
+  expect(await moves()).toBe(false);
+  const dark = await chip();
+  await page.locator('[data-wire="1"]').hover();
+  await expect.poll(async () => await chip() !== dark).toBe(true);
+  expect(await moves()).toBe(false);
+  await button.click();
+  await expect(button).toHaveText('pause motion');
+  expect(await moves()).toBe(true);
+});
+
+test('with reduced motion there is no pause button', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await expect(page.locator('#motion')).toBeHidden();
+  await expect(page.locator('#sound')).toBeVisible();
+});
+
 test('a block for a row on this page flashes that row', async ({ page }) => {
   await ready(page);
   await page.getByRole('link', { name: 'cs club, under leadership' }).click();

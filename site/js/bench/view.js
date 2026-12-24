@@ -114,6 +114,7 @@ export function startBench(reducedMotion) {
     current = index;
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
     texts.forEach((text, i) => { text.hidden = i !== index; });
+    stage.classList.toggle('stage-flat', Boolean(model().alongX));
     versions.hidden = names[index] !== 'minecraft';
     canvas.setAttribute('aria-label', names[index] === 'minecraft' ? 'turn the column of ocean' : `turn the ${names[index]}`);
     setYaw(model().yaw);
