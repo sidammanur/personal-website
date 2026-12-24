@@ -339,6 +339,32 @@ test('bench: the mouse is a 3D model that turns, comes apart and lights up, and 
   expect(await page.evaluate(() => window.draws)).toBe(before);
 });
 
+test('bench: a model that arrives late does not disturb the tab chosen after it', async ({ page }) => {
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((done) => { release = () => done(undefined); });
+  await page.route('**/mouse.glb', async (route) => { await held; await route.continue(); });
+  await ready(page);
+  await toBench(page);
+  const slider = page.locator('#apart');
+  await expect(slider).toHaveValue('100', { timeout: 5000 });
+  const asked = page.waitForRequest('**/mouse.glb');
+  await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
+  await expect(slider).toHaveValue('0');
+  await asked;
+  await page.locator('#tabs').getByRole('button', { name: 'guitar' }).click();
+  const arrived = page.waitForResponse('**/mouse.glb');
+  release();
+  await (await arrived).finished();
+  await expect(slider).toHaveValue('100', { timeout: 5000 });
+  // Still drawing, after the mouse has had time to finish loading.
+  await page.waitForTimeout(500);
+  const picture = () => page.locator('#bench-canvas').evaluate((c) => c.toDataURL());
+  const before = await picture();
+  await slider.fill('20');
+  await expect.poll(picture).not.toBe(before);
+});
+
 test('bench: without WebGL there is a picture instead, and no dead controls', async ({ page }) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;

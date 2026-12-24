@@ -68,6 +68,8 @@ export function startBench(reducedMotion) {
   /** @type {ReturnType<typeof import('./scene.js').createScene> | null} */
   let scene = null;
   let ready = true;
+  let noWebGL = false;
+  let choice = 0;
   const labels = createLabels(byId('labels'), highlight);
   /** Each list's lines, with the part each one is about. The order can differ from the model's. */
   const lists = texts.map((text, i) => [...text.querySelectorAll('li')].map((item) => (
@@ -109,10 +111,15 @@ export function startBench(reducedMotion) {
 
   /** Fetch what a model needs, then open it. Without WebGL there's a still picture instead. @param {Model} wanted */
   async function prepare(wanted) {
+    const turn = ++choice;
+    /** Another tab may be chosen while this one loads. Then it has to leave everything alone. */
+    const current = () => turn === choice;
     const picture = Boolean(wanted.file) && noWebGL;
     ready = !wanted.file;
+    if (ready) canvas.removeAttribute('aria-busy');
     if (wanted.file && !picture) {
       canvas.setAttribute('aria-busy', 'true');
+      setApart(reducedMotion.matches ? 1 : 0);
       prepareCanvas(canvas, stage.clientWidth, stage.clientHeight);
       labels.hide();
       solidCanvas.hidden = true;
@@ -122,22 +129,19 @@ export function startBench(reducedMotion) {
           scene ??= createScene(solidCanvas, wake);
         }
         await scene.load(wanted);
-        ready = wanted === model();
       } catch (error) {
         console.warn('no 3D here, showing a picture instead:', error instanceof Error ? error.message : error);
         noWebGL ||= !scene;
-        if (wanted === model()) showStill(wanted);
+        if (current()) showStill(wanted);
         return;
-      } finally {
-        if (wanted === model()) canvas.removeAttribute('aria-busy');
       }
-      // Another tab was chosen in the meantime.
-      if (wanted !== model()) return;
+      if (!current()) return;
+      canvas.removeAttribute('aria-busy');
+      ready = true;
     }
     if (picture) showStill(wanted);
     else open();
   }
-  let noWebGL = false;
   /** Nothing can turn or come apart in a picture, so those controls go. @param {Model} wanted */
   function showStill(wanted) {
     ready = false;
