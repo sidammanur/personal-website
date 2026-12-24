@@ -1,0 +1,293 @@
+import { test as base, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+/** Every test also fails on console errors, failed requests, or a request to another domain. */
+const test = base.extend({
+  page: async ({ page }, use) => {
+    const problems = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+    page.on('requestfailed', (request) => problems.push(`failed: ${request.url()}`));
+    page.on('response', (response) => { if (response.status() >= 400) problems.push(`${response.status()}: ${response.url()}`); });
+    page.on('request', (request) => { if (!/^(http:\/\/127\.0\.0\.1:4173\/|data:|blob:)/.test(request.url())) problems.push(`outside: ${request.url()}`); });
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+});
+
+const LINKS = [
+  'https://github.com/sidammanur', 'https://www.linkedin.com/in/siddharth-ammanur/',
+  'https://github.com/sidammanur/WoodGrain', 'https://sidammanur.github.io/CrashLens/',
+  'https://github.com/sidammanur/3DFrameFieldVisualization', 'https://getinvolved.tamu.edu/org/acpc',
+];
+const ROWS = [
+  'woodgrain: a wire router for chips that share a package, in rust and lean',
+  "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx",
+  'a smart dashcam to go with it',
+  'frame field visualization: geometry optimization on 3d meshes at the university of houston, 2024 to 2026',
+  'junior officer, aggie competitive programming club. i write problems and plan the curriculum. 2026 to now',
+  'president, slhs computer science club, 2025 to 2026',
+  'president, slhs computer science honor society, 2025 to 2026',
+  'usaco gold, icpc regional qualifier, uil computer science state champion',
+  'digital logic, verilog, and lean 4',
+];
+const TABS = ['keyboard', 'mouse', 'guitar', 'bass', 'minecraft', 'mechanical pencil'];
+
+const ready = async (page, path = '') => {
+  await page.goto(path);
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+const bending = async (page) => Number(await page.locator('#bend').innerText());
+const centre = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+
+for (const path of ['/personal-website/', '/']) {
+  test(`everything loads from ${path}`, async ({ page }) => {
+    await ready(page, path);
+    await expect(page).toHaveTitle('Sidd Ammanur');
+    expect(await page.evaluate(() => document.fonts.check("500 17px 'Familjen Grotesk'"))).toBe(true);
+  });
+}
+
+test('no sideways scrolling at any width', async ({ page }) => {
+  await ready(page);
+  for (const width of [320, 360, 390, 768, 900, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}`).toBeLessThanOrEqual(width);
+  }
+});
+
+test('the intro fits a 1440 x 900 window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  expect((await page.locator('#intro').boundingBox()).height).toBeLessThanOrEqual(900);
+});
+
+test('each wire starts just after its line of text', async ({ page }) => {
+  // Read the real pixels: the wire's dot is the first solid gold to the right of the line.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [900, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await ready(page);
+    const gaps = await page.evaluate(() => {
+      const canvas = document.getElementById('chip-canvas');
+      const ratio = canvas.width / canvas.clientWidth;
+      const outer = canvas.getBoundingClientRect();
+      const context = canvas.getContext('2d');
+      return [...document.querySelectorAll('[data-wire]')].map((item) => {
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        const boxes = [...range.getClientRects()].filter((b) => b.width > 1);
+        const top = Math.min(...boxes.map((b) => b.top));
+        const line = boxes.filter((b) => b.top < top + 12);
+        const right = Math.max(...line.map((b) => b.right)) - outer.left;
+        const y = (line[0].top + line[0].bottom) / 2 - outer.top;
+        const pixels = context.getImageData(Math.round(right * ratio), Math.round(y * ratio), Math.round(60 * ratio), 1).data;
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 200) return i / 4 / ratio;
+        return Infinity;
+      });
+    });
+    for (const gap of gaps) expect(gap, `${width}: ${gaps}`).toBeLessThan(24);
+  }
+});
+
+test('field: drag, arrow keys, optimize and put back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await page.locator('#research').scrollIntoViewIfNeeded();
+  const start = await bending(page);
+  const point = page.locator('.point').first();
+  const from = await centre(point);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 90, from.y + 60, { steps: 5 });
+  await page.mouse.up();
+  const to = await centre(point);
+  expect(Math.abs(to.x - from.x - 90)).toBeLessThan(2);
+  const dragged = await bending(page);
+  expect(dragged).not.toBe(start);
+
+  await point.focus();
+  await page.keyboard.press('ArrowRight');
+  expect((await centre(point)).x).toBeGreaterThan(to.x + 5);
+
+  const button = page.locator('#optimize');
+  await button.click();
+  await expect(button).toHaveText('put them back', { timeout: 20000 });
+  expect(await bending(page)).toBeLessThan(dragged);
+  await button.click();
+  await expect(button).toHaveText('optimize it');
+  expect(await bending(page)).toBeCloseTo(start, 2);
+});
+
+test('field: moving a point stops a run', async ({ page }) => {
+  await ready(page);
+  await page.locator('#research').scrollIntoViewIfNeeded();
+  await page.locator('#optimize').click();
+  await page.waitForTimeout(100);
+  await page.locator('.point').nth(1).focus();
+  await page.keyboard.press('ArrowUp');
+  const stopped = await bending(page);
+  await page.waitForTimeout(300);
+  expect(await bending(page)).toBe(stopped);
+  await expect(page.locator('#optimize')).toHaveText('optimize it');
+});
+
+test("field: points can't be dragged over the text, even after a resize", async ({ page }) => {
+  for (const width of [390, 768, 900, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await ready(page);
+    const clear = async () => page.evaluate(() => {
+      const text = document.getElementById('field-text').getBoundingClientRect();
+      return [...document.querySelectorAll('.point span')].every((dot) => {
+        const box = dot.getBoundingClientRect();
+        return box.left >= text.right || box.top >= text.bottom;
+      });
+    });
+    expect(await clear(), `start at ${width}`).toBe(true);
+    const point = page.locator('.point').first();
+    await point.scrollIntoViewIfNeeded();
+    const at = await centre(point);
+    const text = await page.locator('#field-text').boundingBox();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(text.x + 100, Math.max(5, text.y + 200), { steps: 6 });
+    await page.mouse.up();
+    expect(await clear(), `dragged at ${width}`).toBe(true);
+    await page.setViewportSize({ width: width === 1440 ? 1000 : width - 40, height: 900 });
+    await page.waitForTimeout(80);
+    expect(await clear(), `resized from ${width}`).toBe(true);
+  }
+});
+
+test('bench: tabs, slider and turning', async ({ page }) => {
+  await ready(page);
+  await page.locator('#stage').scrollIntoViewIfNeeded();
+  const slider = page.locator('#apart');
+  await expect(slider).toHaveValue('100', { timeout: 5000 });
+  const canvas = page.locator('#bench-canvas');
+  for (const name of TABS) {
+    const tab = page.getByRole('button', { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#bench-text > :visible')).toHaveCount(1);
+    await expect(page.locator(`[data-item="${name}"]`)).toBeVisible();
+    await expect(slider).toHaveValue('100', { timeout: 5000 });
+  }
+  const picture = () => canvas.evaluate((c) => c.toDataURL());
+  const before = await picture();
+  await slider.fill('20');
+  await expect.poll(picture).not.toBe(before);
+  await canvas.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(canvas).toHaveAttribute('aria-valuenow', '9');
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + 100, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 200, box.y + 100, { steps: 4 });
+  await page.mouse.up();
+  await expect(canvas).toHaveAttribute('aria-valuenow', '54');
+});
+
+test('bench: pointing at a line in the list lights it', async ({ page }) => {
+  await ready(page);
+  const item = page.locator('[data-item="keyboard"] li').nth(2);
+  await item.hover();
+  await expect(item).toHaveClass('lit');
+});
+
+test('sound turns on and off, and starts off every time', async ({ page }) => {
+  await ready(page);
+  const button = page.locator('#sound');
+  await expect(button).toHaveText('turn sound on');
+  await button.click();
+  await expect(button).toHaveText('mute');
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await button.click();
+  await expect(button).toHaveText('turn sound on');
+});
+
+test('a block for a row on this page flashes that row', async ({ page }) => {
+  await ready(page);
+  await page.getByRole('link', { name: 'cs club, under leadership' }).click();
+  await expect(page.locator('#cs-club')).toHaveClass('flash');
+  await expect(page).toHaveURL(/#cs-club$/);
+});
+
+test('reduced motion: nothing moves, and controls still work', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  for (const id of ['#intro', '#research', '#mods']) {
+    await page.locator(id).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
+    const first = await page.screenshot();
+    await page.waitForTimeout(1000);
+    expect((await page.screenshot()).equals(first), id).toBe(true);
+  }
+  await expect(page.locator('#apart')).toHaveValue('100');
+  await page.locator('#optimize').click();
+  await expect(page.locator('#optimize')).toHaveText('put them back');
+});
+
+test('nothing draws while every part is off screen', async ({ page }) => {
+  await ready(page);
+  await page.setViewportSize({ width: 1280, height: 200 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(400);
+  const calls = await page.evaluate(async () => {
+    let count = 0;
+    const real = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function clearRect(...args) { count++; return real.apply(this, args); };
+    await new Promise((done) => setTimeout(done, 500));
+    return count;
+  });
+  expect(calls).toBe(0);
+});
+
+test('axe finds no problems', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await ready(page);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+  }
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('every link and row is there, and dead controls are not', async ({ page }) => {
+    await page.goto('');
+    for (const href of LINKS) await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+    const emails = page.locator('a[href^="mailto:"]');
+    await expect(emails).toHaveCount(2);
+    for (const email of await emails.all()) expect(await email.getAttribute('href')).toBe(`mailto:${await email.innerText()}`);
+    await expect(page.locator('.row li')).toHaveText(ROWS);
+    await expect(page.locator('[data-item="keyboard"] li')).toHaveCount(6);
+    await expect(page.locator('[data-item="keyboard"]')).toBeVisible();
+    await expect(page.locator('button:visible')).toHaveCount(0);
+    await expect(page.locator('input:visible')).toHaveCount(0);
+  });
+});
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('traces go dark again after a tap', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await ready(page);
+    await page.locator('#chip').scrollIntoViewIfNeeded();
+    const picture = () => page.locator('#chip-canvas').evaluate((c) => c.toDataURL());
+    const before = await picture();
+    const box = await page.locator('#chip').boundingBox();
+    await page.touchscreen.tap(box.x + box.width + 20, box.y + 100);
+    await page.waitForTimeout(150);
+    expect(await picture()).toBe(before);
+  });
+});
+
+base('an unknown address gets the 404 page', async ({ page }) => {
+  const response = await page.goto('some/deep/page');
+  expect(response.status()).toBe(404);
+  await expect(page.getByRole('link', { name: 'go to the home page' })).toBeVisible();
+});
