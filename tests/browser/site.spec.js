@@ -22,7 +22,7 @@ const LINKS = [
 ];
 const ROWS = [
   'woodgrain: a wire router for chips that share a package, in rust and lean',
-  "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx",
+  "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx, with richard huang and daniel deng",
   'a smart dashcam to go with it',
   'frame field visualization: smoothing frame fields on 3d meshes and finding where they break down, at the university of houston, 2024 to 2026',
   'junior officer, aggie competitive programming club. i write problems and plan the curriculum. 2026 to now',
