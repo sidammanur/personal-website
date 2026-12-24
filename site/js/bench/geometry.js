@@ -49,23 +49,6 @@ export function smooth(points, steps = 5) {
   return out;
 }
 
-/** Keep the part of an outline where `keep` is positive. @param {XY[]} outline @param {(p: XY) => number} keep @returns {XY[]} */
-export function clip(outline, keep) {
-  /** @type {XY[]} */
-  const out = [];
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length];
-    const u = keep(a);
-    const v = keep(b);
-    if (u >= 0) out.push(a);
-    if (u >= 0 !== v >= 0) {
-      const t = u / (u - v);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    }
-  });
-  return out;
-}
-
 /**
  * @param {XY[]} outline @param {number} z @param {number} height @param {string} color
  * @param {number} [bottomScale] @param {number} [topScale] @param {XY} [centre] what the scales shrink towards
@@ -115,7 +98,7 @@ function shade(points) {
   return 0.52 + 0.55 * Math.max(0, facing);
 }
 
-const scaled = ({ outline, centre: [cx, cy] }, scale, shift = 0) => outline.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale + shift]);
+const scaled = ({ outline, centre: [cx, cy] }, scale) => outline.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
 
 /** A coil, as short pieces of ribbon. Its far side shows through the gaps, so that's kept too, darker and first. */
 function coilFaces(solid, turns, offset, project) {
@@ -137,11 +120,11 @@ function coilFaces(solid, turns, offset, project) {
 }
 
 /** The faces of one solid that point at the viewer, far to near. @param {Placed} placed @param {number} yaw @param {boolean} alongX @returns {Face[]} */
-export function buildFaces({ solid, offset, shift }, yaw, alongX) {
+export function buildFaces({ solid, offset }, yaw, alongX) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   if (solid.turns) return coilFaces(solid, solid.turns, offset, (x, y, z) => project(x, y, z, cos, sin, alongX));
-  const ring = (scale, z) => scaled(solid, scale, shift).map(([x, y]) => project(x, y, z, cos, sin, alongX));
+  const ring = (scale, z) => scaled(solid, scale).map(([x, y]) => project(x, y, z, cos, sin, alongX));
   const bottom = ring(solid.bottomScale, solid.z + offset);
   const top = ring(solid.topScale, solid.z + offset + solid.height);
   /** @type {Face[]} */
@@ -161,9 +144,9 @@ export function buildFaces({ solid, offset, shift }, yaw, alongX) {
 /* ---- paint order ---- */
 
 /** A solid's extent along the model's x, y and z. @param {Placed} placed @param {boolean} alongX */
-function extent({ solid, offset, shift }, alongX) {
+function extent({ solid, offset }, alongX) {
   const scale = Math.max(solid.bottomScale, solid.topScale);
-  const points = scaled(solid, scale, shift);
+  const points = scaled(solid, scale);
   const range = (axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
   const rise = [solid.z + offset, solid.z + offset + solid.height];
   return alongX ? [rise, range(0), range(1)] : [range(0), range(1), rise];
@@ -260,11 +243,7 @@ export function arrange(model, yaw, apart) {
   } else {
     // These are stacks, so the parts only need to go from the bottom up.
     const layers = model.parts.map((part, index) => orderWithin(part, index, yaw).map((item) => (
-      { ...item, offset: liftOf(part, item.solid, apart), shift: (item.solid.spread ?? 0) * apart })));
-    // Something on both sides of the next part has one piece behind it and one in front, so they're sorted together.
-    model.parts.forEach((part, index) => {
-      if (part.besideNext) layers.splice(index, 2, [], paintOrder([...layers[index], ...layers[index + 1]], yaw, false));
-    });
+      { ...item, offset: liftOf(part, item.solid, apart) })));
     placed = (model.topDown ? layers.reverse() : layers).flat();
   }
   return placed.map((item) => ({ part: item.part, solid: item.solid, faces: buildFaces(item, yaw, alongX) }));

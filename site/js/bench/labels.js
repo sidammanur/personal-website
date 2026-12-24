@@ -108,13 +108,14 @@ export function createLabels(root, onPoint) {
       lines.replaceChildren(...leaders);
       root.replaceChildren(lines, ...names);
     },
+    hide() { root.hidden = true; },
     /**
      * @param {{ labelBothSides?: boolean, alongX?: boolean }} model @param {ModelTag[]} tags
      * @param {{ width: number, height: number, turnedAround: boolean, apart: number, highlighted: number }} view
      */
     place(model, tags, view) {
       // Names fade in once the parts have room between them.
-      const opacity = hasRoom(view.width) ? Math.max(0, Math.min(1, (view.apart - 0.35) / 0.4)) : 0;
+      const opacity = tags.length && hasRoom(view.width) ? Math.max(0, Math.min(1, (view.apart - 0.35) / 0.4)) : 0;
       root.hidden = opacity === 0;
       if (!opacity) return;
       root.style.opacity = String(opacity);

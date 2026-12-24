@@ -1,11 +1,13 @@
 /** Starts each part of the page, and tells it when to lay out and when to rest. */
-import { startBench } from './bench/view.js';
 import { startChip } from './chip/view.js';
+import { byId } from './canvas.js';
 import { startField } from './field/view.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const parts = [startChip, startField, startBench].map((start) => ({ ...start(reducedMotion), onScreen: false }));
-const partFor = new Map(parts.map((part) => [part.element, part]));
+/** @type {(ReturnType<typeof startField> & { onScreen: boolean })[]} */
+const parts = [];
+/** @type {Map<HTMLElement, typeof parts[number]>} */
+const partFor = new Map();
 
 const refresh = (part) => part.setVisible(part.onScreen && !document.hidden);
 
@@ -13,7 +15,6 @@ const refresh = (part) => part.setVisible(part.onScreen && !document.hidden);
 const sizes = new ResizeObserver((entries) => {
   for (const entry of entries) partFor.get(/** @type {HTMLElement} */ (entry.target))?.layout();
 });
-parts.forEach((part) => sizes.observe(part.element));
 
 const screen = new IntersectionObserver((entries) => {
   for (const entry of entries) {
@@ -23,7 +24,25 @@ const screen = new IntersectionObserver((entries) => {
     refresh(part);
   }
 });
-parts.forEach((part) => screen.observe(part.element));
+
+/** @param {(reducedMotion: MediaQueryList) => ReturnType<typeof startField>} start */
+function add(start) {
+  const part = { ...start(reducedMotion), onScreen: false };
+  parts.push(part);
+  partFor.set(part.element, part);
+  sizes.observe(part.element);
+  screen.observe(part.element);
+}
+add(startChip);
+add(startField);
+
+// The models are further down and need the most code, so they're fetched when that section is close.
+const nearby = new IntersectionObserver((entries) => {
+  if (!entries.some((entry) => entry.isIntersecting)) return;
+  nearby.disconnect();
+  import('./bench/view.js').then(({ startBench }) => add(startBench));
+}, { rootMargin: '500px' });
+nearby.observe(byId('mods'));
 document.addEventListener('visibilitychange', () => parts.forEach(refresh));
 reducedMotion.addEventListener('change', () => parts.forEach((part) => part.motionChanged()));
 

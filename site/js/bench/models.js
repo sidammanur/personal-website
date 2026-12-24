@@ -3,7 +3,7 @@
  * The words next to each one are in index.html. Its part names have to match the names here, and the drawing's labels turn gold for the ones it lists as mods.
  */
 import { seededRandom } from '../chip/layout.js';
-import { circle, clip, extrude, moved, roundedBox, smooth } from './geometry.js';
+import { circle, extrude, moved, roundedBox, smooth } from './geometry.js';
 
 const GOLD = '#E2BD72';
 const PLUM = '#7A4A66';
@@ -76,46 +76,12 @@ function keyboard() {
 
 /* ---- mouse ---- */
 
-function mouse() {
-  const outline = smooth([
-    [-3.1, 0], [-2.75, -1.35], [-1.4, -1.75], [0.3, -1.45], [1.9, -1.45], [2.9, -1.05],
-    [3.15, 0], [2.9, 1.05], [1.9, 1.45], [0.3, 1.45], [-1.4, 1.75], [-2.75, 1.35],
-  ], 4);
-  const profile = [1, 0.985, 0.955, 0.9, 0.81, 0.66, 0.4];
-  /** Thin slices that shrink towards the top. */
-  const dome = (shape, color, slices) => Array.from({ length: slices }, (_, i) => (
-    extrude(shape, 0.5 + i * 0.2, 0.2, color, profile[i], profile[i + 1])));
-  const back = clip(outline, ([x]) => 0.35 - x);
-  const front = clip(outline, ([x]) => x - 0.42);
-  /** A pad that bulges out where a finger rests, just outside the shell. @param {1 | -1} side */
-  const grip = (side) => {
-    const pad = smooth([[0.5, 1.5], [1.2, 1.5], [2.3, 1.48], [2.55, 1.6], [2.1, 1.86], [1.3, 1.98], [0.6, 1.84], [0.44, 1.65]], 3);
-    // Mirroring reverses the order of the points, so turn it back.
-    const outlineOnSide = side > 0 ? pad : pad.map(([x, y]) => /** @type {XY} */ ([x, -y])).reverse();
-    return { ...extrude(outlineOnSide, 0.47, 0.5, '#5D5357', 1, 0.94, [1.4, side * 1.2]), spread: side * 1.5 };
-  };
-  return {
-    yaw: 0.62,
-    parts: [
-      { name: 'skates', lift: 0, solids: [discAt(2.2, 0, 0.42, 0, 0.06, CREAM), boxAt(-2, 0, 1.2, 1.7, 0.4, 0, 0.06, CREAM)] },
-      { name: 'bottom shell', lift: 0.9, solids: [extrude(outline, 0.06, 0.4, COAL), extrude(outline, 0.46, 0.01, '#332C2F', 0.93, 0.93)] },
-      { name: 'battery', lift: 1.9, solids: [boxAt(-1.5, 0, 1.5, 1.1, 0.15, 0.5, 0.28, GOLD)] },
-      { name: 'board', lift: 3.4, solids: [boxAt(0.3, 0, 4.3, 1.9, 0.2, 0.8, 0.09, MOSS), boxAt(0.2, 0, 0.7, 0.7, 0.05, 0.89, 0.18, COAL)] },
-      { name: 'scroll wheel', lift: 4.3, solids: [boxAt(1.7, 0, 0.95, 0.24, 0.12, 0.9, 0.75, STEEL)] },
-      { name: 'switches', lift: 5.1, solids: [-0.72, 0.72].map((y) => boxAt(1.9, y, 0.75, 0.42, 0.04, 0.9, 0.35, BRICK)) },
-      { name: 'grips', lift: 6.1, besideNext: true, solids: [grip(-1), grip(1)] },
-      {
-        name: 'shell',
-        lift: 8,
-        solids: [
-          ...dome(back, PLUM, 6),
-          ...dome(clip(front, ([, y]) => -0.05 - y), CREAM, 5),
-          ...dome(clip(front, ([, y]) => y - 0.05), CREAM, 5),
-        ],
-      },
-    ],
-  };
-}
+/** Made in Blender, so only the names of its parts are here, from the top down. */
+const mouse = () => ({
+  yaw: 2.52,
+  file: 'models/mouse.glb',
+  parts: ['shell', 'grips', 'scroll wheel', 'switches', 'board', 'battery', 'bottom shell', 'skates'].map((name) => ({ name, lift: 0, solids: [] })),
+});
 
 /* ---- guitar and bass ---- */
 

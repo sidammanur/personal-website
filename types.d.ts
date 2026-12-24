@@ -43,23 +43,23 @@ interface Solid {
   bottomScale: number; topScale: number; centre: XY;
   /** Moves this far instead of its part's lift, during this stretch of the opening. */
   lift?: number; during?: [from: number, to: number];
-  /** Also moves this far along y as the model opens. */
-  spread?: number;
   /** A coil with this many turns, instead of a closed shape. */
   turns?: number;
   /** Drawn as lines only, or as a light that can go out. */
   look?: 'edges' | 'light';
 }
 /** `lift` is how far the part moves when the model is fully apart. */
-interface ModelPart { name: string; lift: number; solids: Solid[]; labelLeft?: boolean; insideNext?: boolean; besideNext?: boolean }
+interface ModelPart { name: string; lift: number; solids: Solid[]; labelLeft?: boolean; insideNext?: boolean }
 interface Model {
+  /** A model made in Blender, instead of solids. */
+  file?: string;
   yaw: number; alongX?: boolean; labelBothSides?: boolean; parts: ModelPart[];
   /** Parts are listed from the top down. */
   topDown?: boolean;
   /** Dim parts by darkening them, so nothing inside shows through. */
   opaque?: boolean;
 }
-interface Placed { solid: Solid; part: number; offset: number; shift?: number; insideNext?: boolean }
+interface Placed { solid: Solid; part: number; offset: number; insideNext?: boolean }
 type Projected = [screenX: number, screenY: number, depth: number, height: number];
 interface Face { points: Projected[]; light: number; side: number }
 interface ModelTag {

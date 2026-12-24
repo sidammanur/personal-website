@@ -24,6 +24,9 @@ function contains(points, x, y) {
   return inside;
 }
 
+/** The 3D library is large, so it's only fetched along with the first model that needs it. */
+const library = () => import('./scene.js');
+
 /** @param {MediaQueryList} reducedMotion */
 export function startBench(reducedMotion) {
   const stage = /** @type {HTMLElement} */ (byId('stage'));
@@ -55,6 +58,16 @@ export function startBench(reducedMotion) {
   let drag = null;
 
   const model = () => MODELS[names[current]];
+  /** Models from Blender are drawn here, under the canvas that takes the pointer. */
+  const solidCanvas = document.createElement('canvas');
+  solidCanvas.setAttribute('aria-hidden', 'true');
+  const still = document.createElement('img');
+  still.className = 'still';
+  still.hidden = true;
+  stage.prepend(solidCanvas, still);
+  /** @type {ReturnType<typeof import('./scene.js').createScene> | null} */
+  let scene = null;
+  let ready = true;
   const labels = createLabels(byId('labels'), highlight);
   /** Each list's lines, with the part each one is about. The order can differ from the model's. */
   const lists = texts.map((text, i) => [...text.querySelectorAll('li')].map((item) => (
@@ -62,7 +75,7 @@ export function startBench(reducedMotion) {
 
   function render(now) {
     frame = 0;
-    if (!visible) return;
+    if (!visible || !ready) return;
     if (openingSince >= 0) {
       const progress = Math.max(0, Math.min(1, (now - openingSince - OPEN_DELAY) / OPEN_TIME));
       apart = 1 - (1 - progress) ** 3;
@@ -73,7 +86,12 @@ export function startBench(reducedMotion) {
     dimLights();
     const width = stage.clientWidth;
     const height = stage.clientHeight;
-    drawn = drawModel(prepareCanvas(canvas, width, height), { model: model(), yaw, apart, highlighted, width, height, edgeColor, lightLevel });
+    const context = prepareCanvas(canvas, width, height);
+    solidCanvas.hidden = !model().file;
+    if (model().file) {
+      const tags = scene?.draw({ model: model(), yaw, apart, highlighted, width, height });
+      drawn = { faces: [], lights: [], tags: tags ?? [] };
+    } else drawn = drawModel(context, { model: model(), yaw, apart, highlighted, width, height, edgeColor, lightLevel });
     labels.place(model(), drawn.tags, { width, height, turnedAround: Math.cos(yaw) < 0, apart, highlighted });
   }
   /** Fade the lights out as the pointer gets close, and back once it leaves. */
@@ -87,6 +105,53 @@ export function startBench(reducedMotion) {
   }
   function wake() {
     if (!frame && visible) frame = requestAnimationFrame(render);
+  }
+
+  /** Fetch what a model needs, then open it. Without WebGL there's a still picture instead. @param {Model} wanted */
+  async function prepare(wanted) {
+    const picture = Boolean(wanted.file) && noWebGL;
+    ready = !wanted.file;
+    if (wanted.file && !picture) {
+      canvas.setAttribute('aria-busy', 'true');
+      prepareCanvas(canvas, stage.clientWidth, stage.clientHeight);
+      labels.hide();
+      solidCanvas.hidden = true;
+      try {
+        if (!scene) {
+          const { createScene } = await library();
+          scene ??= createScene(solidCanvas, wake);
+        }
+        await scene.load(wanted);
+        ready = wanted === model();
+      } catch (error) {
+        console.warn('no 3D here, showing a picture instead:', error instanceof Error ? error.message : error);
+        noWebGL ||= !scene;
+        if (wanted === model()) showStill(wanted);
+        return;
+      } finally {
+        if (wanted === model()) canvas.removeAttribute('aria-busy');
+      }
+      // Another tab was chosen in the meantime.
+      if (wanted !== model()) return;
+    }
+    if (picture) showStill(wanted);
+    else open();
+  }
+  let noWebGL = false;
+  /** Nothing can turn or come apart in a picture, so those controls go. @param {Model} wanted */
+  function showStill(wanted) {
+    ready = false;
+    still.src = (wanted.file ?? '').replace('.glb', '.webp');
+    still.alt = `${names[current]}, taken apart`;
+    setPictureOnly(true);
+  }
+  function setPictureOnly(only) {
+    still.hidden = !only;
+    canvas.hidden = only;
+    solidCanvas.hidden = only || !model().file;
+    /** @type {HTMLElement} */ (slider.parentElement).hidden = only;
+    if (only) labels.hide();
+    bench.classList.toggle('has-labels', !only && hasRoom(stage.clientWidth));
   }
 
   function open() {
@@ -131,7 +196,8 @@ export function startBench(reducedMotion) {
     versions.hidden = names[index] !== 'minecraft';
     canvas.setAttribute('aria-label', names[index] === 'minecraft' ? 'turn the column of ocean' : `turn the ${names[index]}`);
     setYaw(model().yaw);
-    open();
+    setPictureOnly(false);
+    prepare(model());
   }
 
   tabs.forEach((tab, i) => tab.addEventListener('click', () => choose(i)));
@@ -163,7 +229,7 @@ export function startBench(reducedMotion) {
     pointer = { x, y };
     if (drawn.lights.length) wake();
     if (drag) setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL);
-    else highlight(drawn.faces.findLast((face) => contains(face.points, x, y))?.part ?? -1);
+    else if (ready) highlight(model().file ? scene?.pick(x, y) ?? -1 : drawn.faces.findLast((face) => contains(face.points, x, y))?.part ?? -1);
   });
   const drop = () => { drag = null; };
   canvas.addEventListener('pointerup', drop);
@@ -184,7 +250,7 @@ export function startBench(reducedMotion) {
   const firstLook = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     firstLook.disconnect();
-    if (!opened) open();
+    if (!opened) prepare(model());
   }, { threshold: 0.15 });
   firstLook.observe(stage);
 
@@ -194,7 +260,7 @@ export function startBench(reducedMotion) {
   return {
     element: stage,
     layout() {
-      bench.classList.toggle('has-labels', hasRoom(stage.clientWidth));
+      bench.classList.toggle('has-labels', still.hidden && hasRoom(stage.clientWidth));
       if (visible) { cancelAnimationFrame(frame); render(performance.now()); }
     },
     /** @param {boolean} now */

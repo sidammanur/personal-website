@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { arrange, buildFaces, extrude, liftOf, paintOrder, roundedBox, signedArea } from '../../site/js/bench/geometry.js';
 import { KEYBOARD_ROWS, MODELS } from '../../site/js/bench/models.js';
 
@@ -8,7 +8,7 @@ const TURNS = Array.from({ length: 24 }, (_, i) => (i / 24) * 2 * Math.PI);
 const place = (solid, extra = {}) => ({ solid, part: 0, offset: 0, ...extra });
 
 test('every face that is kept faces the viewer', () => {
-  for (const [name, model] of Object.entries(MODELS)) {
+  for (const [name, model] of Object.entries(MODELS).filter(([, { file }]) => !file)) {
     for (const yaw of TURNS) {
       for (const { faces } of arrange(model, yaw, 1)) {
         for (const face of faces) assert.ok(signedArea(face.points) > 0, name);
@@ -29,20 +29,6 @@ test('keyboard rows are all 16 units wide', () => {
   for (const row of KEYBOARD_ROWS) assert.equal(row.reduce((a, b) => a + b, 0), 16);
 });
 
-test('the far grip is painted before the mouse buttons and the near one after, from the side', () => {
-  const { parts } = MODELS.mouse;
-  const grips = parts.findIndex((p) => p.name === 'grips');
-  for (const [yaw, near] of [[0, 1], [0.6, 1], [Math.PI, 0], [Math.PI + 0.6, 0]]) {
-    const order = arrange(MODELS.mouse, yaw, 0);
-    const at = (solid) => order.findIndex((item) => item.solid === solid);
-    // Only the slices level with the grips. Higher ones can't be covered by them.
-    const top = parts[grips].solids[0].z + parts[grips].solids[0].height;
-    const buttons = parts[grips + 1].solids.filter((s) => s.z < top && s.outline.every(([x]) => x > 0.4)).map(at);
-    assert.ok(at(parts[grips].solids[near]) > Math.max(...buttons), `yaw ${yaw}`);
-    assert.ok(at(parts[grips].solids[1 - near]) < Math.min(...buttons), `yaw ${yaw}`);
-  }
-});
-
 test('stabilizers sit under the long keys only', () => {
   const long = KEYBOARD_ROWS.flat().filter((width) => width >= 2).length;
   assert.equal(MODELS.keyboard.parts.find((p) => p.name === 'stabilizers').solids.length, long * 3);
@@ -58,6 +44,27 @@ test('every part of a model is named on the page once, as a mod or as something 
     const others = text.match(/also inside: ([^<]+)</)?.[1].split(', ') ?? [];
     assert.ok(listed.length > 0, name);
     assert.deepEqual([...listed, ...others].sort(), MODELS[name].parts.map((p) => p.name).sort(), name);
+  }
+});
+
+test('models from Blender hold every part, stay small, and need nothing decoded', () => {
+  const files = Object.values(MODELS).filter(({ file }) => file);
+  assert.ok(files.length > 0);
+  for (const { file, parts } of files) {
+    const data = readFileSync(new URL(`../../site/${file}`, import.meta.url));
+    assert.ok(data.length < 300_000, `${file} is ${data.length} bytes`);
+    const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString());
+    assert.deepEqual([...new Set(gltf.nodes.map((node) => node.extras.part))].sort(), parts.map(({ name }) => name).sort());
+    for (const { extras } of gltf.nodes) assert.equal(extras.apart.length, 3);
+    // Sizes are in the file's own integers. As fractions they'd make every part too small to point at.
+    for (const { type, min, max } of gltf.accessors.filter((a) => a.min)) {
+      assert.equal(type, 'VEC3');
+      assert.ok([...min, ...max].every(Number.isInteger) && Math.max(...max) > 1000, `${file}: ${min} to ${max}`);
+    }
+    assert.equal(gltf.images, undefined);
+    // Draco and Meshopt need WebAssembly, which the site's security policy blocks.
+    assert.deepEqual(gltf.extensionsRequired, ['KHR_mesh_quantization']);
+    assert.ok(existsSync(new URL(`../../site/${file.replace('.glb', '.webp')}`, import.meta.url)));
   }
 });
 

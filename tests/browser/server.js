@@ -9,7 +9,7 @@ const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.
 const root = fileURLToPath(new URL(`../../${config.outputDirectory}`, import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain',
+  '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain', '.webp': 'image/webp', '.glb': 'model/gltf-binary',
 };
 
 const headersFor = (path) => {

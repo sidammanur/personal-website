@@ -40,6 +40,11 @@ const ready = async (page, path = '') => {
 };
 /** Wait until everything asked for so far has been drawn, however slow the machine is. */
 const drawn = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+/** Go to the models, whose code only loads once they're close. */
+const toBench = async (page) => {
+  await page.locator('#mods').scrollIntoViewIfNeeded();
+  await page.locator('#labels > *').first().waitFor({ state: 'attached' });
+};
 const bending = async (page) => Number(await page.locator('#bend').innerText());
 const centre = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
@@ -216,7 +221,7 @@ test("field: points can't be dragged over the text, even after a resize", async 
 
 test('bench: tabs, slider and turning', async ({ page }) => {
   await ready(page);
-  await page.locator('#stage').scrollIntoViewIfNeeded();
+  await toBench(page);
   const slider = page.locator('#apart');
   await expect(slider).toHaveValue('100', { timeout: 5000 });
   const canvas = page.locator('#bench-canvas');
@@ -247,6 +252,7 @@ test('bench: a mod is gold in the list and on the drawing, and each one lights t
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
+  await toBench(page);
   const gold = 'rgb(226, 189, 114)';
   const lit = 'rgb(240, 207, 139)';
   for (const [item, mod, plain] of [['keyboard', 'tape mod', 'plate'], ['mouse', 'shell', 'battery'], ['guitar', 'hidden preamp', 'body'], ['bass', 'push-pull knob', 'preamp'], ['mechanical pencil', 'push-point nib', 'tip']]) {
@@ -272,6 +278,7 @@ test('bench: a mod is gold in the list and on the drawing, and each one lights t
 
 test('bench: the other parts are listed only where the drawing has no names', async ({ page }) => {
   await ready(page);
+  await toBench(page);
   for (const [width, labelled] of [[390, false], [940, false], [1440, true]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.locator('#stage').scrollIntoViewIfNeeded();
@@ -280,9 +287,84 @@ test('bench: the other parts are listed only where the drawing has no names', as
   }
 });
 
+/** A small copy of what the 3D canvas shows, and how much of it is filled. */
+const solid = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+  const source = document.querySelector('#stage canvas[aria-hidden]');
+  const copy = document.createElement('canvas');
+  copy.width = 90; copy.height = 60;
+  const context = copy.getContext('2d');
+  context.drawImage(source, 0, 0, 90, 60);
+  const { data } = context.getImageData(0, 0, 90, 60);
+  done({ picture: data.join(), filled: data.filter((v, i) => i % 4 === 3 && v > 200).length });
+})));
+
+test('bench: the mouse is a 3D model that turns, comes apart and lights up, and then rests', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.draws = 0;
+    // Keep each picture after it's shown, so a test can read it.
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function get(kind, options) { return getContext.call(this, kind, kind === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options); };
+    const real = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function drawElements(...args) { window.draws++; return real.apply(this, args); };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  /** @type {string[]} */
+  const fetched = [];
+  page.on('request', (request) => fetched.push(new URL(request.url()).pathname));
+  await ready(page);
+  await toBench(page);
+  expect(fetched.filter((path) => /three|\.glb/.test(path))).toEqual([]);
+  await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
+  await expect(page.locator('#labels').getByText('shell', { exact: true })).toBeVisible();
+  expect(fetched.filter((path) => path.endsWith('.glb'))).toEqual(['/models/mouse.glb']);
+  const apart = await solid(page);
+  expect(apart.filled).toBeGreaterThan(300);
+  await page.locator('#apart').fill('0');
+  await expect.poll(async () => (await solid(page)).picture !== apart.picture).toBe(true);
+  const whole = await solid(page);
+  await page.locator('#bench-canvas').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await solid(page)).picture !== whole.picture).toBe(true);
+  // Pointing at the middle of the drawing finds a part, and its line in the list.
+  await page.locator('#apart').fill('100');
+  await expect(page.locator('#labels').getByText('shell', { exact: true })).toBeVisible();
+  await drawn(page);
+  const line = await page.locator('#labels line').first().evaluate((element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.top }; });
+  await page.mouse.move(line.x - 60, line.y);
+  await expect(page.locator('[data-item="mouse"] li').filter({ hasText: '3d printed, in place' })).toHaveClass('lit');
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => window.draws);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.draws)).toBe(before);
+});
+
+test('bench: without WebGL there is a picture instead, and no dead controls', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function get(kind, options) { return /webgl/.test(kind) ? null : getContext.call(this, kind, options); };
+    // three.js reports the failure itself, which is expected here.
+    const error = console.error;
+    console.error = (...args) => { if (!/WebGL/.test(String(args[0]))) error(...args); };
+  });
+  await ready(page);
+  await toBench(page);
+  await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
+  const picture = page.getByRole('img', { name: 'mouse, taken apart' });
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.evaluate((image) => image.naturalWidth)).toBeGreaterThan(500);
+  await expect(page.locator('#apart')).toBeHidden();
+  await expect(page.locator('#bench-canvas')).toBeHidden();
+  await expect(page.locator('[data-item="mouse"] .also-inside')).toBeVisible();
+  await page.locator('#tabs').getByRole('button', { name: 'guitar' }).click();
+  await expect(picture).toBeHidden();
+  await expect(page.locator('#apart')).toBeVisible();
+});
+
 test('minecraft: version cubes work by click and by keyboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
+  await toBench(page);
   await expect(page.locator('#versions')).toBeHidden();
   await page.getByRole('button', { name: 'minecraft', exact: true }).click();
   const picture = () => page.locator('#bench-canvas').evaluate((c) => c.toDataURL());
@@ -307,6 +389,7 @@ test('minecraft: version cubes work by click and by keyboard', async ({ page }) 
 
 test('minecraft: the lights show only when apart, and go out near the pointer', async ({ page }) => {
   await ready(page);
+  await toBench(page);
   await page.getByRole('button', { name: 'minecraft', exact: true }).click();
   await page.mouse.move(2, 2);
   await page.locator('#stage').scrollIntoViewIfNeeded();
@@ -348,6 +431,7 @@ test('the cursor is a probe everywhere, except over text', async ({ page }) => {
     return found;
   };
   await ready(page);
+  await toBench(page);
   await uses('html', 'probe', 'auto');
   for (const selector of ['.lead', '.name', '[data-wire="0"]', '.blurb']) expect(await cursorOf(selector)).toBe('text');
   for (const selector of ['.links a', '.chip-block', '#sound', '#optimize', '.parts button']) await uses(selector, 'probe-link', 'pointer');
@@ -504,6 +588,7 @@ test('reduced motion: nothing moves, and controls still work', async ({ page, pr
   };
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
+  await toBench(page);
   for (const id of ['#intro', '#research', '#mods']) {
     await page.locator(id).scrollIntoViewIfNeeded();
     await page.waitForTimeout(200);
@@ -518,6 +603,7 @@ test('reduced motion: nothing moves, and controls still work', async ({ page, pr
 
 test('nothing draws while every part is off screen', async ({ page }) => {
   await ready(page);
+  await toBench(page);
   await page.setViewportSize({ width: 1280, height: 200 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(400);
