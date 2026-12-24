@@ -53,6 +53,8 @@ const HEAVY_START = 8;
 const HEAVY_STEPS = 1200;
 const THIN_STEPS = 700;
 const POINT_RADIUS = 7;
+/** A heavy line that goes under a point's dot ends there. Slipping past, it would run beside that point's own line. */
+const DOT_RADIUS = 16;
 /** Lines count as going the same way when |cos| of the angle between them is above this. */
 const SAME_WAY = 0.72;
 /** A line ignores its own last few samples when it checks for crowding. */
@@ -112,7 +114,7 @@ export function traceField({ width, height, points, text, gap }) {
 
   const inside = (x, y) => x >= -4 && y >= -4 && x <= width + 4 && y <= height + 4
     && !(text && x < text.right && y < text.bottom);
-  const atPoint = (x, y) => points.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < POINT_RADIUS ** 2);
+  const pointAt = (x, y, radius) => points.find((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < radius ** 2);
 
   /** Follow the field from a spot. `side` is +1 or -1, so both halves of a thin line share one numbering. */
   const follow = (x, y, angle, line, side, steps, distance, heavy) => {
@@ -124,7 +126,12 @@ export function traceField({ width, height, points, text, gap }) {
       angle = closestDirection(fieldAngle(points, x + Math.cos(here) * STEP / 2, y + Math.sin(here) * STEP / 2), here);
       x += Math.cos(angle) * STEP;
       y += Math.sin(angle) * STEP;
-      if (!inside(x, y) || (i > 4 && atPoint(x, y))) break;
+      if (!inside(x, y)) break;
+      const reached = i > 4 && pointAt(x, y, heavy ? DOT_RADIUS : POINT_RADIUS);
+      if (reached) {
+        if (heavy) samples.push([reached.x, reached.y, angle]);
+        break;
+      }
       // Heavy lines may run close to each other. Stopping one there would leave a stub in open space.
       if (grid.crowded(x, y, angle, distance, line, i * side, heavy)) break;
       grid.add(x, y, angle, line, i * side);
@@ -135,12 +142,21 @@ export function traceField({ width, height, points, text, gap }) {
 
   /** @type {FieldSample[][]} */
   const heavy = [];
+  /** Where each heavy line that joins two points ends up. @type {{ from: number, to: number, middle: FieldSample }[]} */
+  const joins = [];
   points.forEach((p, index) => {
     for (const direction of heavyDirections(points, index)) {
       const x = p.x + Math.cos(direction) * HEAVY_START;
       const y = p.y + Math.sin(direction) * HEAVY_START;
       const samples = follow(x, y, direction, nextLine++, 1, HEAVY_STEPS, gap * 0.25, true);
-      if (samples.length > 2) heavy.push(samples);
+      if (samples.length <= 2) continue;
+      const [endX, endY] = samples[samples.length - 1];
+      const to = points.findIndex((q) => q.x === endX && q.y === endY);
+      const middle = samples[samples.length >> 1];
+      // Both ends of a join draw it. Keep the first, or they show as a double line.
+      if (joins.some((j) => j.from === to && j.to === index && Math.hypot(j.middle[0] - middle[0], j.middle[1] - middle[1]) < gap)) continue;
+      if (to >= 0) joins.push({ from: index, to, middle });
+      heavy.push(samples);
     }
   });
 

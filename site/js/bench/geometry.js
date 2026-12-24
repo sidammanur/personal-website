@@ -115,13 +115,33 @@ function shade(points) {
   return 0.52 + 0.55 * Math.max(0, facing);
 }
 
-const scaled = ({ outline, centre: [cx, cy] }, scale) => outline.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
+const scaled = ({ outline, centre: [cx, cy] }, scale, shift = 0) => outline.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale + shift]);
+
+/** A coil, as short pieces of ribbon. Its far side shows through the gaps, so that's kept too, darker and first. */
+function coilFaces(solid, turns, offset, project) {
+  const ribbon = 0.09;
+  const count = solid.outline.length;
+  /** @type {Face[]} */
+  const far = [];
+  /** @type {Face[]} */
+  const near = [];
+  const climb = (solid.height - ribbon) / (turns * count);
+  for (let i = 0; i < turns * count; i++) {
+    const corner = (step, up) => project(...solid.outline[step % count], solid.z + offset + step * climb + up);
+    const points = [corner(i, 0), corner(i + 1, 0), corner(i + 1, ribbon), corner(i, ribbon)];
+    const area = signedArea(points);
+    if (area > 1e-6) near.push({ points, light: shade(points) * 1.15, side: 0 });
+    if (area < -1e-6) far.push({ points: points.reverse(), light: 0.45, side: 0 });
+  }
+  return [...far, ...near];
+}
 
 /** The faces of one solid that point at the viewer, far to near. @param {Placed} placed @param {number} yaw @param {boolean} alongX @returns {Face[]} */
-export function buildFaces({ solid, offset }, yaw, alongX) {
+export function buildFaces({ solid, offset, shift }, yaw, alongX) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
-  const ring = (scale, z) => scaled(solid, scale).map(([x, y]) => project(x, y, z, cos, sin, alongX));
+  if (solid.turns) return coilFaces(solid, solid.turns, offset, (x, y, z) => project(x, y, z, cos, sin, alongX));
+  const ring = (scale, z) => scaled(solid, scale, shift).map(([x, y]) => project(x, y, z, cos, sin, alongX));
   const bottom = ring(solid.bottomScale, solid.z + offset);
   const top = ring(solid.topScale, solid.z + offset + solid.height);
   /** @type {Face[]} */
@@ -140,10 +160,10 @@ export function buildFaces({ solid, offset }, yaw, alongX) {
 
 /* ---- paint order ---- */
 
-/** A solid's extent along the model's x, y and z. */
-function extent({ solid, offset }, alongX) {
+/** A solid's extent along the model's x, y and z. @param {Placed} placed @param {boolean} alongX */
+function extent({ solid, offset, shift }, alongX) {
   const scale = Math.max(solid.bottomScale, solid.topScale);
-  const points = scaled(solid, scale);
+  const points = scaled(solid, scale, shift);
   const range = (axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
   const rise = [solid.z + offset, solid.z + offset + solid.height];
   return alongX ? [rise, range(0), range(1)] : [range(0), range(1), rise];
@@ -239,7 +259,12 @@ export function arrange(model, yaw, apart) {
       { solid, part: index, offset: liftOf(part, solid, apart), insideNext: part.insideNext }))), yaw, true);
   } else {
     // These are stacks, so the parts only need to go from the bottom up.
-    const layers = model.parts.map((part, index) => orderWithin(part, index, yaw).map((item) => ({ ...item, offset: liftOf(part, item.solid, apart) })));
+    const layers = model.parts.map((part, index) => orderWithin(part, index, yaw).map((item) => (
+      { ...item, offset: liftOf(part, item.solid, apart), shift: (item.solid.spread ?? 0) * apart })));
+    // Something on both sides of the next part has one piece behind it and one in front, so they're sorted together.
+    model.parts.forEach((part, index) => {
+      if (part.besideNext) layers.splice(index, 2, [], paintOrder([...layers[index], ...layers[index + 1]], yaw, false));
+    });
     placed = (model.topDown ? layers.reverse() : layers).flat();
   }
   return placed.map((item) => ({ part: item.part, solid: item.solid, faces: buildFaces(item, yaw, alongX) }));

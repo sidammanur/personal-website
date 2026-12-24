@@ -134,7 +134,7 @@ export function startBench(reducedMotion) {
   slider.addEventListener('input', () => { opened = true; setApart(Number(slider.value) / 100); });
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button) return;
+    if (event.button || drag) return;
     drag = { x: event.clientX, yaw };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -156,7 +156,7 @@ export function startBench(reducedMotion) {
     if (!drag) highlight(-1);
   });
   canvas.addEventListener('keydown', (event) => {
-    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
     if (!direction) return;
     event.preventDefault();
     setYaw(yaw + direction * TURN_PER_KEY);

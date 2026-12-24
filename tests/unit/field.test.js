@@ -90,6 +90,19 @@ test('points are kept out of the text and off the edges', () => {
   assert.ok(tall.y >= 540);
 });
 
+test('once optimized, no two heavy lines run side by side', () => {
+  for (const width of [900, 1024, 1280, 1440, 1920]) {
+    const area = { width, height: 700, minDistance: 150, text: { right: width * 0.39, bottom: 500 } };
+    const points = optimize(toPixels(START_WIDE, area.width, area.height), area);
+    const { heavy } = traceField({ ...area, points, gap: 20 });
+    heavy.forEach((line, i) => heavy.slice(i + 1).forEach((other) => {
+      const beside = line.filter(([x, y, angle]) => other.some(([ox, oy, turn]) => (
+        Math.hypot(ox - x, oy - y) < 6 && Math.abs(Math.cos(turn - angle)) > 0.98)));
+      assert.ok(beside.length < 12, `${width}: ${beside.length} samples side by side`);
+    }));
+  }
+});
+
 test('lines stay out of the text, and heavy lines never stop in open space', () => {
   for (const [area, start] of [[WIDE_WITH_TEXT, START_WIDE], [TALL, START_TALL], [TABLET, START_TALL],
     [{ ...TABLET, width: 860, height: 700 }, START_WIDE], [{ ...WIDE_WITH_TEXT, width: 1024 }, START_WIDE], [{ ...WIDE_WITH_TEXT, width: 1920 }, START_WIDE]]) {
@@ -98,7 +111,12 @@ test('lines stay out of the text, and heavy lines never stop in open space', () 
     for (const line of [...heavy, ...thin]) {
       for (const [x, y] of line) assert.ok(!(x < area.text.right && y < area.text.bottom), `line in text at ${x},${y}`);
     }
-    assert.equal(heavy.length, 16);
+    // A line that joins two points is drawn once and counts for both.
+    for (const p of points) {
+      const near = ([x, y], reach) => Math.hypot(p.x - x, p.y - y) < reach;
+      const lines = heavy.filter((line) => near(line[0], 16) || near(line.at(-1), 1));
+      assert.ok(lines.length >= 4 - p.k, `${lines.length} lines at a ${4 - p.k}-way point in ${area.width}`);
+    }
     for (const line of heavy) {
       const [x, y] = line.at(-1);
       const atEdge = x < 8 || y < 8 || x > area.width - 8 || y > area.height - 8;

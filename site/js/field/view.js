@@ -27,6 +27,7 @@ export function startField(reducedMotion) {
   let visible = false;
   let stale = true;
   let frame = 0;
+  let stepping = 0;
   /** @type {ReturnType<typeof createOptimizer> | null} */
   let run = null;
   /** @type {FieldArea} */
@@ -83,12 +84,17 @@ export function startField(reducedMotion) {
 
   /** One optimizer step per frame, paused while the section is out of sight. */
   function animate() {
+    stepping = 0;
     if (!run || !visible) return;
     const more = run.step();
     setPixels(run.points);
     if (!more) finish();
     update();
-    if (run) requestAnimationFrame(animate);
+    if (run) schedule();
+  }
+  /** Never more than one step waiting, or each extra click would speed it up. */
+  function schedule() {
+    if (!stepping) stepping = requestAnimationFrame(animate);
   }
 
   function finish() {
@@ -109,7 +115,7 @@ export function startField(reducedMotion) {
     }
     run = createOptimizer(inPixels(), area);
     if (reducedMotion.matches) finishNow();
-    else requestAnimationFrame(animate);
+    else schedule();
   });
 
   function finishNow() {
@@ -177,7 +183,7 @@ export function startField(reducedMotion) {
       visible = now;
       if (!now) return;
       if (stale) draw();
-      if (run) requestAnimationFrame(animate);
+      if (run) schedule();
     },
     motionChanged() { if (reducedMotion.matches) finishNow(); },
   };

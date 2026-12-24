@@ -85,7 +85,7 @@ export function startChip(reducedMotion) {
     const still = reducedMotion.matches;
     glow(still);
     if (!still) bursts.step(now);
-    for (const jump of layout.jumps) jump.heat *= 0.93;
+    for (const jump of layout.jumps) jump.heat = still ? 0 : jump.heat * 0.93;
     warm(layout.wires, still);
     warm(layout.blocks, still);
     for (const wire of layout.wires) wire.swing *= 0.965;

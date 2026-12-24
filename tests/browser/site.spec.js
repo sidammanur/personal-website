@@ -3,8 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 
 /** Every test also fails on console errors, failed requests, or a request to another domain. */
 const test = base.extend({
-  page: async ({ page }, use) => {
-    const problems = [];
+  problems: async ({}, use) => use([]),
+  page: async ({ page, problems }, use) => {
     page.on('pageerror', (error) => problems.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
     page.on('requestfailed', (request) => problems.push(`failed: ${request.url()}`));
@@ -24,10 +24,10 @@ const ROWS = [
   'woodgrain: a wire router for chips that share a package, in rust and lean',
   "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx",
   'a smart dashcam to go with it',
-  'frame field visualization: geometry optimization on 3d meshes at the university of houston, 2024 to 2026',
+  'frame field visualization: smoothing frame fields on 3d meshes and finding where they break down, at the university of houston, 2024 to 2026',
   'junior officer, aggie competitive programming club. i write problems and plan the curriculum. 2026 to now',
-  'president, slhs computer science club, 2025 to 2026',
-  'president, slhs computer science honor society, 2025 to 2026',
+  'president, seven lakes computer science club, 2025 to 2026',
+  'president, seven lakes computer science honor society, 2025 to 2026',
   'usaco gold, icpc regional qualifier, uil computer science state champion',
   'digital logic, verilog, and lean 4',
 ];
@@ -41,13 +41,34 @@ const ready = async (page, path = '') => {
 const bending = async (page) => Number(await page.locator('#bend').innerText());
 const centre = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
-for (const path of ['/personal-website/', '/']) {
-  test(`everything loads from ${path}`, async ({ page }) => {
-    await ready(page, path);
-    await expect(page).toHaveTitle('Sidd Ammanur');
-    expect(await page.evaluate(() => document.fonts.check("500 17px 'Familjen Grotesk'"))).toBe(true);
-  });
-}
+test('everything loads', async ({ page }) => {
+  await ready(page);
+  await expect(page).toHaveTitle('Sidd Ammanur');
+  expect(await page.evaluate(() => document.fonts.check("500 17px 'Familjen Grotesk'"))).toBe(true);
+});
+
+test('only fonts are kept by the browser, and every page has the security headers', async ({ request }) => {
+  const headers = async (path) => (await request.get(path)).headers();
+  for (const path of ['/', '/css/site.css', '/js/main.js', '/img/og.png', '/some/missing/page', '/fonts/familjen-grotesk-400.woff2']) {
+    const found = await headers(path);
+    expect(found['cache-control'], path).toBe(path.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
+    expect(found['content-security-policy'], path).toContain("default-src 'none'");
+    expect(found['content-security-policy'], path).not.toMatch(/unsafe|http|\*/);
+    expect(found['x-content-type-options'], path).toBe('nosniff');
+    expect(found['referrer-policy'], path).toBe('strict-origin-when-cross-origin');
+    expect(found['x-frame-options'], path).toBe('DENY');
+  }
+});
+
+test('pages have no inline scripts or styles, which the policy would block', async ({ request }) => {
+  // Playwright's own scripts get past the policy, so read the pages for anything it would block instead.
+  for (const path of ['/', '/missing']) {
+    const html = await (await request.get(path)).text();
+    expect(html).not.toMatch(/<style|\sstyle=|\son[a-z]+="/);
+    const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>/g)].map((m) => m[1].trim());
+    expect(inline.filter((attributes) => attributes !== 'type="application/ld+json"')).toEqual([]);
+  }
+});
 
 test('no sideways scrolling at any width', async ({ page }) => {
   await ready(page);
@@ -119,6 +140,24 @@ test('field: drag, arrow keys, optimize and put back', async ({ page }) => {
   await button.click();
   await expect(button).toHaveText('optimize it');
   expect(await bending(page)).toBeCloseTo(start, 2);
+});
+
+test('field: pressing the button again does not speed the run up', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame;
+    window.stepsWaiting = 0;
+    window.mostWaiting = 0;
+    window.requestAnimationFrame = (callback) => {
+      if (callback.name !== 'animate') return real(callback);
+      window.mostWaiting = Math.max(window.mostWaiting, ++window.stepsWaiting);
+      return real((now) => { window.stepsWaiting--; callback(now); });
+    };
+  });
+  await ready(page);
+  await page.locator('#research').scrollIntoViewIfNeeded();
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) document.getElementById('optimize').click(); });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.mostWaiting)).toBe(1);
 });
 
 test('field: moving a point stops a run', async ({ page }) => {
@@ -275,15 +314,23 @@ test('a block for a row on this page flashes that row', async ({ page }) => {
   await expect(page).toHaveURL(/#cs-club$/);
 });
 
-test('reduced motion: nothing moves, and controls still work', async ({ page }) => {
+test('reduced motion: nothing moves, and controls still work', async ({ page, problems }) => {
+  // To take a picture in WebKit, Playwright adds a style of its own, which the site's policy blocks. Only that is excused.
+  const picture = async () => {
+    const before = problems.length;
+    const image = await page.screenshot();
+    const during = problems.splice(before);
+    problems.push(...during.filter((text) => !text.startsWith('Refused to apply a stylesheet')));
+    return image;
+  };
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   for (const id of ['#intro', '#research', '#mods']) {
     await page.locator(id).scrollIntoViewIfNeeded();
     await page.waitForTimeout(200);
-    const first = await page.screenshot();
+    const first = await picture();
     await page.waitForTimeout(1000);
-    expect((await page.screenshot()).equals(first), id).toBe(true);
+    expect((await picture()).equals(first), id).toBe(true);
   }
   await expect(page.locator('#apart')).toHaveValue('100');
   await page.locator('#optimize').click();
@@ -324,7 +371,7 @@ test.describe('without JavaScript', () => {
     await expect(emails).toHaveCount(2);
     for (const email of await emails.all()) expect(await email.getAttribute('href')).toBe(`mailto:${await email.innerText()}`);
     await expect(page.locator('.row li')).toHaveText(ROWS);
-    await expect(page.locator('[data-item="keyboard"] li')).toHaveCount(6);
+    await expect(page.locator('[data-item="keyboard"] li')).toHaveCount(8);
     await expect(page.locator('[data-item="keyboard"]')).toBeVisible();
     await expect(page.locator('button:visible')).toHaveCount(0);
     await expect(page.locator('input:visible')).toHaveCount(0);
@@ -347,7 +394,10 @@ test.describe('with a finger', () => {
 });
 
 base('an unknown address gets the 404 page', async ({ page }) => {
-  const response = await page.goto('some/deep/page');
+  const response = await page.goto('/some/deep/page');
   expect(response.status()).toBe(404);
-  await expect(page.getByRole('link', { name: 'go to the home page' })).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(33, 24, 29)');
+  expect(await page.evaluate(async () => (await document.fonts.load("21px 'Familjen Grotesk'")).length)).toBe(1);
+  await page.getByRole('link', { name: 'go to the home page' }).click();
+  await expect(page).toHaveTitle('Sidd Ammanur');
 });

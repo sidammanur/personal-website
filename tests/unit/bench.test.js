@@ -29,6 +29,25 @@ test('keyboard rows are all 16 units wide', () => {
   for (const row of KEYBOARD_ROWS) assert.equal(row.reduce((a, b) => a + b, 0), 16);
 });
 
+test('the far grip is painted before the mouse buttons and the near one after, from the side', () => {
+  const { parts } = MODELS.mouse;
+  const grips = parts.findIndex((p) => p.name === 'grips');
+  for (const [yaw, near] of [[0, 1], [0.6, 1], [Math.PI, 0], [Math.PI + 0.6, 0]]) {
+    const order = arrange(MODELS.mouse, yaw, 0);
+    const at = (solid) => order.findIndex((item) => item.solid === solid);
+    // Only the slices level with the grips. Higher ones can't be covered by them.
+    const top = parts[grips].solids[0].z + parts[grips].solids[0].height;
+    const buttons = parts[grips + 1].solids.filter((s) => s.z < top && s.outline.every(([x]) => x > 0.4)).map(at);
+    assert.ok(at(parts[grips].solids[near]) > Math.max(...buttons), `yaw ${yaw}`);
+    assert.ok(at(parts[grips].solids[1 - near]) < Math.min(...buttons), `yaw ${yaw}`);
+  }
+});
+
+test('stabilizers sit under the long keys only', () => {
+  const long = KEYBOARD_ROWS.flat().filter((width) => width >= 2).length;
+  assert.equal(MODELS.keyboard.parts.find((p) => p.name === 'stabilizers').solids.length, long * 3);
+});
+
 test('the lists on the page name the same parts as the models, in the same order', () => {
   const html = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8');
   const lists = [...html.matchAll(/data-item="([^"]+)"[\s\S]*?<\/ul>/g)];

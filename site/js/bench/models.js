@@ -35,6 +35,8 @@ function keyboard() {
   const keycaps = [];
   /** @type {Solid[]} */
   const switches = [];
+  /** @type {Solid[]} */
+  const stabilizers = [];
   KEYBOARD_ROWS.forEach((row, rowIndex) => {
     let left = -8;
     row.forEach((width, column) => {
@@ -44,18 +46,30 @@ function keyboard() {
       const color = isAccent ? GOLD : width > 1 && width < 6 ? PLUM : CREAM;
       keycaps.push(extrude(moved(roundedBox(width - 0.1, 0.9, 0.1, 1), x, y), 1.75, 0.5, color, 1, 0.84, [x, y]));
       switches.push(boxAt(x, y, 0.68, 0.68, 0.06, 1.4, 0.3, COAL, 1), boxAt(x, y, 0.24, 0.24, 0.04, 1.7, 0.2, BRICK, 1));
+      if (width >= 2) {
+        // A housing under each end of a long key, and the wire that makes them move together.
+        const reach = width / 2 - 0.27;
+        stabilizers.push(
+          boxAt(x, y + 0.26, reach * 2, 0.08, 0.02, 1.4, 0.08, STEEL, 1),
+          ...[-reach, reach].map((side) => boxAt(x + side, y, 0.34, 0.6, 0.05, 1.4, 0.34, CREAM, 1)),
+        );
+      }
       left += width;
     });
   });
+  /** Strips of masking tape, side by side. */
+  const tape = [-1.92, -0.64, 0.64, 1.92].map((y, i) => boxAt(0, y, 16, 1.26, 0.04, 0.98, 0.04, i % 2 ? '#D8C49C' : '#CDB88E', 1));
   return {
     yaw: -0.5,
     parts: [
       { name: 'case', lift: 0, solids: [extrude(roundedBox(17, 6.2, 0.5), 0, 0.95, PLUM), extrude(roundedBox(16.3, 5.4, 0.2), 0.95, 0.01, '#4E3042')] },
-      { name: 'foam', lift: 1.6, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1, 0.14, COAL)] },
-      { name: 'pcb', lift: 3, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.14, 0.12, MOSS)] },
-      { name: 'plate', lift: 4.4, solids: [extrude(roundedBox(16.1, 5.2, 0.1, 1), 1.28, 0.1, GOLD)] },
-      { name: 'switches', lift: 6, solids: switches },
-      { name: 'keycaps', lift: 8.4, solids: keycaps },
+      { name: 'tape', lift: 1.2, solids: tape },
+      { name: 'pcb', lift: 2.3, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.03, 0.12, MOSS)] },
+      { name: 'foam', lift: 3.4, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.15, 0.13, COAL)] },
+      { name: 'plate', lift: 4.5, solids: [extrude(roundedBox(16.1, 5.2, 0.1, 1), 1.28, 0.1, GOLD)] },
+      { name: 'stabilizers', lift: 5.4, solids: stabilizers },
+      { name: 'switches', lift: 7.7, solids: switches },
+      { name: 'keycaps', lift: 10, solids: keycaps },
     ],
   };
 }
@@ -73,6 +87,13 @@ function mouse() {
     extrude(shape, 0.5 + i * 0.2, 0.2, color, profile[i], profile[i + 1])));
   const back = clip(outline, ([x]) => 0.35 - x);
   const front = clip(outline, ([x]) => x - 0.42);
+  /** A pad that bulges out where a finger rests, just outside the shell. @param {1 | -1} side */
+  const grip = (side) => {
+    const pad = smooth([[0.5, 1.5], [1.2, 1.5], [2.3, 1.48], [2.55, 1.6], [2.1, 1.86], [1.3, 1.98], [0.6, 1.84], [0.44, 1.65]], 3);
+    // Mirroring reverses the order of the points, so turn it back.
+    const outlineOnSide = side > 0 ? pad : pad.map(([x, y]) => /** @type {XY} */ ([x, -y])).reverse();
+    return { ...extrude(outlineOnSide, 0.47, 0.5, '#5D5357', 1, 0.94, [1.4, side * 1.2]), spread: side * 1.5 };
+  };
   return {
     yaw: 0.62,
     parts: [
@@ -89,9 +110,10 @@ function mouse() {
           boxAt(1.9, 0.72, 0.75, 0.42, 0.04, 0.9, 0.35, BRICK),
         ],
       },
+      { name: 'grips', lift: 6.1, besideNext: true, solids: [grip(-1), grip(1)] },
       {
         name: 'shell and buttons',
-        lift: 7.3,
+        lift: 8,
         solids: [
           ...dome(back, PLUM, 6),
           ...dome(clip(front, ([, y]) => -0.05 - y), CREAM, 5),
@@ -167,7 +189,8 @@ function guitar() {
       },
       {
         name: 'pots and wiring',
-        lift: 1.3,
+        // Low, so its line passes below the control cavity.
+        lift: 0.7,
         labelLeft: true,
         solids: [discAt(-7.1, 1.6, 0.3, 0.9, 0.3, STEEL, 14), discAt(-6.3, 1.85, 0.3, 0.9, 0.3, STEEL, 14), boxAt(-5.2, 1.4, 0.9, 0.3, 0.05, 0.9, 0.3, GOLD)],
       },
@@ -195,23 +218,25 @@ function bass() {
       { name: 'body', lift: 0, solids: [extrude(smooth(body), 0, 0.95, WOOD)] },
       // Low enough that the preamp's line passes above it.
       { name: 'battery', lift: 0.7, labelLeft: true, solids: [boxAt(-7.6, -1.2, 0.95, 0.55, 0.06, 0.95, 0.3, GOLD)] },
-      { name: 'preamp', lift: 2.9, labelLeft: true, solids: [boxAt(-5.9, 1.35, 1.8, 0.8, 0.06, 0.95, 0.12, MOSS), ...[-6.5, -5.9, -5.3].map((x) => discAt(x, 1.35, 0.22, 1.07, 0.3, STEEL, 14))] },
+      { name: 'preamp', lift: 2.5, labelLeft: true, solids: [boxAt(-5.6, 1.35, 2.4, 0.8, 0.06, 0.95, 0.12, MOSS), ...[-6.5, -5.9].map((x) => discAt(x, 1.35, 0.22, 1.07, 0.3, STEEL, 14))] },
       {
         name: 'pickup',
-        lift: 3.7,
+        lift: 4.2,
         solids: [
           boxAt(-5.7, -0.1, 1.3, 1.75, 0.3, 1, 0.28, COAL),
           ...Array.from({ length: 8 }, (_, i) => discAt(-6 + Math.floor(i / 4) * 0.6, -0.68 + (i % 4) * 0.39, 0.13, 1.28, 0.06, STEEL, 12)),
         ],
       },
+      // It stands higher than the preamp's other knobs, because it's pulled up.
+      { name: 'push-pull knob', lift: 5.6, solids: [discAt(-4.7, 1.35, 0.09, 1.07, 0.5, STEEL, 10), discAt(-4.7, 1.35, 0.24, 1.57, 0.32, GOLD, 14)] },
       {
         name: 'bridge',
-        lift: 4.8,
+        lift: 5.4,
         labelLeft: true,
         solids: [boxAt(-7.35, -0.1, 1.05, 1.7, 0.08, 1, 0.24, STEEL), ...[-1.5, -0.5, 0.5, 1.5].map((i) => boxAt(-7.2, i * 0.39 - 0.1, 0.5, 0.3, 0.03, 1.24, 0.14, GOLD, 1))],
       },
-      { name: 'neck and frets', lift: 5.9, solids: neck(11, 0.5) },
-      { name: 'tuners and strings', lift: 7.4, solids: [...tuners(4, 11, 0.5), ...strings(4, 0.24, -7.2, 8.4)] },
+      { name: 'neck and frets', lift: 6.6, solids: neck(11, 0.5) },
+      { name: 'tuners and strings', lift: 8, solids: [...tuners(4, 11, 0.5), ...strings(4, 0.24, -7.2, 8.4)] },
     ],
   };
 }
@@ -288,7 +313,8 @@ function pencil() {
     yaw: -0.38,
     alongX: true,
     parts: [
-      { name: 'tip', lift: -5.6, solids: [extrude(circle(0.1, 12), -0.9, 0.9, COAL), extrude(circle(0.66), 0, 1.7, STEEL, 0.3, 1)] },
+      { name: 'tip', lift: -6.2, solids: [extrude(circle(0.1, 12), -0.9, 0.9, COAL), extrude(circle(0.66), 0, 1.7, STEEL, 0.3, 1)] },
+      { name: 'spring', lift: -5.4, insideNext: true, solids: [{ ...extrude(circle(0.5, 20), 1.75, 1.5, STEEL), turns: 6 }] },
       { name: 'grip', lift: -3.7, solids: Array.from({ length: 9 }, (_, i) => knurl(i)) },
       { name: 'lead tube', lift: -0.9, insideNext: true, solids: [extrude(circle(0.3), 4.6, 3.6, CREAM), extrude(circle(0.42), 8.2, 0.4, BRICK)] },
       { name: 'barrel', lift: 1.7, solids: [extrude(circle(0.78), 4.6, 5.2, PLUM)] },

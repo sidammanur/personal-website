@@ -1,0 +1,18 @@
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-display: swap;
+  src: url(../fonts/familjen-grotesk-400.woff2) format('woff2');
+}
+body {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  margin: 0;
+  padding: 20px;
+  box-sizing: border-box;
+  background: #21181d;
+  color: #f0e7da;
+  font: 400 21px / 1.4 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
+}
+a { color: #e2bd72; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+a:focus-visible { outline: 2px solid #e2bd72; outline-offset: 3px; }

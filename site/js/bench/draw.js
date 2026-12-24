@@ -138,15 +138,21 @@ function drawLabels(context, model, tags, highlighted, opacity, width, height, t
   /** Alternate below and above, left to right. */
   function labelAboveAndBelow() {
     const ordered = [...tags].sort((a, b) => a.left - b.left);
-    const lastEnd = [-Infinity, -Infinity];
+    /** @type {{ x: number, y: number, half: number }[]} */
+    const taken = [];
     ordered.forEach((tag, i) => {
       const above = i % 2;
       const x = (tag.left + tag.right) / 2;
       const half = context.measureText(tag.name).width / 2;
-      const y = Math.max(12, Math.min(height - 12, above ? tag.top - 28 : tag.bottom + 30));
-      // Turned end on, the parts bunch up, so keep the names from running into each other.
-      const textX = Math.max(lastEnd[above] + 12 + half, half + 2, Math.min(width - half - 2, x));
-      lastEnd[above] = textX + half;
+      const textX = Math.max(half + 2, Math.min(width - half - 2, x));
+      const start = Math.max(12, Math.min(height - 12, above ? tag.top - 28 : tag.bottom + 30));
+      // Turned end on, the parts bunch up. Move a name further out until it's clear of the others, or inwards if there's no room.
+      const isFree = (y) => y >= 12 && y <= height - 12
+        && taken.every((other) => Math.abs(other.y - y) >= LABEL_LINE || Math.abs(other.x - textX) >= other.half + half + 12);
+      const out = above ? -1 : 1;
+      const steps = Array.from({ length: Math.ceil(height / 4) }, (_, step) => step * 4);
+      const y = [...steps.map((d) => start + out * d), ...steps.map((d) => start - out * d)].find(isFree) ?? start;
+      taken.push({ x: textX, y, half });
       label(tag, [x, above ? tag.top - 4 : tag.bottom + 4], [textX, above ? y + 11 : y - 11], textX, y, 'center');
     });
   }

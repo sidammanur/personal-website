@@ -249,7 +249,8 @@ html:not(.js) .needs-js { display: none; }
 
 /* Minecraft versions, each a small cube. The cube's color becomes the color of the ocean's edge lines. */
 .versions { flex: 1 0 100%; }
-.version-cubes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+/* The first cube lines up with the text, not its padding. */
+.version-cubes { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -8px; }
 .version-cubes button {
   display: flex;
   align-items: center;
@@ -264,13 +265,13 @@ html:not(.js) .needs-js { display: none; }
 .version-cubes button[aria-pressed='true'] { border-color: var(--cube); }
 .version-cubes button:nth-child(1) { --cube: #a8693f; }
 .version-cubes button:nth-child(2) { --cube: #7e8c62; }
-.version-cubes button:nth-child(3) { --cube: #b4503a; }
+.version-cubes button:nth-child(3) { --cube: #c4604a; }
 .version-cubes button:nth-child(4) { --cube: #e2bd72; }
 .version-cubes svg { width: 24px; height: 26px; fill: var(--cube); }
 .version-cubes path:nth-child(2) { fill-opacity: 0.75; }
 .version-cubes path:nth-child(3) { fill-opacity: 0.55; }
-.version-note { min-height: 1.45em; margin-top: 8px; color: var(--moss-300); }
-.versions-aside { margin-top: 12px; color: var(--moss-300); font-size: var(--size-small); }
+.version-note { min-height: 1.45em; margin-top: 4px; color: var(--moss-300); }
+.versions-aside { margin-top: 4px; color: var(--moss-300); font-size: var(--size-small); }
 
 /* ---- contact ---- */
 .contact { padding: clamp(48px, 5vw, 72px) var(--gutter); }

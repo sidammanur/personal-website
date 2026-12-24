@@ -6,11 +6,11 @@
   <title>Sidd Ammanur</title>
   <meta name="description" content="I study computer science at Texas A&amp;M, on a pathway to computer engineering at Georgia Tech. I like chip design, optimization, and taking things apart to make them better.">
   <meta name="theme-color" content="#21181d">
-  <link rel="canonical" href="https://sidammanur.github.io/personal-website/">
+  <link rel="canonical" href="https://siddammanur.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Sidd Ammanur">
   <meta property="og:description" content="I study computer science at Texas A&amp;M, on a pathway to computer engineering at Georgia Tech. I like chip design, optimization, and taking things apart to make them better.">
-  <meta property="og:image" content="https://sidammanur.github.io/personal-website/img/og.png">
+  <meta property="og:image" content="https://siddammanur.vercel.app/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="sidd ammanur, next to a drawing of a chip with gold traces">
@@ -23,7 +23,7 @@
     "@type": "Person",
     "name": "Sidd Ammanur",
     "alternateName": "Siddharth Ammanur",
-    "url": "https://sidammanur.github.io/personal-website/",
+    "url": "https://siddammanur.vercel.app/",
     "sameAs": ["https://github.com/sidammanur", "https://www.linkedin.com/in/siddharth-ammanur/"]
   }
   </script>
@@ -31,7 +31,7 @@
   <link rel="preload" href="fonts/familjen-grotesk-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/site.css">
-  <script>document.documentElement.classList.add('js')</script>
+  <script src="js/has-js.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -54,15 +54,15 @@
           <section class="row">
             <h2>research</h2>
             <ul>
-              <li data-wire="2"><a href="https://github.com/sidammanur/3DFrameFieldVisualization">frame field visualization</a>: geometry optimization on 3d meshes at the university of houston, 2024 to 2026</li>
+              <li data-wire="2"><a href="https://github.com/sidammanur/3DFrameFieldVisualization">frame field visualization</a>: smoothing frame fields on 3d meshes and finding where they break down, at the university of houston, 2024 to 2026</li>
             </ul>
           </section>
           <section class="row">
             <h2>leadership</h2>
             <ul>
               <li data-wire="3">junior officer, <a href="https://getinvolved.tamu.edu/org/acpc">aggie competitive programming club</a>. i write problems and plan the curriculum. 2026 to now</li>
-              <li data-wire="4" id="cs-club">president, slhs computer science club, 2025 to 2026</li>
-              <li data-wire="5" id="honor-society">president, slhs computer science honor society, 2025 to 2026</li>
+              <li data-wire="4" id="cs-club">president, seven lakes computer science club, 2025 to 2026</li>
+              <li data-wire="5" id="honor-society">president, seven lakes computer science honor society, 2025 to 2026</li>
             </ul>
           </section>
           <section class="row">
@@ -100,7 +100,7 @@
         <div class="field-text" id="field-text">
           <h2 class="section-title">frame fields</h2>
           <p>a frame field gives every spot on a surface a set of directions, so you can lay a clean grid over it. the numbered points are where the grid can't line up.</p>
-          <p>finding a good one is an optimization problem: move the points until the lines bend as little as possible. i did this on 3d meshes, and woodgrain grew out of the same idea.</p>
+          <p>finding a good one is an optimization problem: move the points until the lines bend as little as possible. i worked on smoothing these on 3d meshes. woodgrain's first router solved for a field too.</p>
           <div class="field-controls needs-js">
             <button type="button" class="optimize" id="optimize">optimize it</button>
             <p>bending <strong class="bend" id="bend">4.29</strong></p>
@@ -109,10 +109,10 @@
           <p class="visually-hidden" id="field-status" role="status"></p>
         </div>
       </div>
-      <button type="button" class="point point-three needs-js" aria-label="3-way point. drag it, or use the arrow keys."><span>3</span></button>
-      <button type="button" class="point needs-js" aria-label="5-way point. drag it, or use the arrow keys."><span>5</span></button>
-      <button type="button" class="point needs-js" aria-label="5-way point. drag it, or use the arrow keys."><span>5</span></button>
-      <button type="button" class="point point-three needs-js" aria-label="3-way point. drag it, or use the arrow keys."><span>3</span></button>
+      <button type="button" class="point point-three needs-js" aria-label="first 3-way point. drag it, or use the arrow keys."><span>3</span></button>
+      <button type="button" class="point needs-js" aria-label="first 5-way point. drag it, or use the arrow keys."><span>5</span></button>
+      <button type="button" class="point needs-js" aria-label="second 5-way point. drag it, or use the arrow keys."><span>5</span></button>
+      <button type="button" class="point point-three needs-js" aria-label="second 3-way point. drag it, or use the arrow keys."><span>3</span></button>
     </section>
 
     <section class="mods" id="mods">
@@ -137,68 +137,73 @@
           <div data-item="keyboard">
             <p class="blurb">every layer changes how it sounds and feels, so every layer is fair game.</p>
             <ul class="parts">
-              <li><b>case</b>, weight and foam decide how hollow it sounds</li>
-              <li><b>foam</b>, kills the ping</li>
-              <li><b>pcb</b>, hot-swap sockets save a lot of soldering</li>
-              <li><b>plate</b>, brass is stiff, plastic has some give</li>
-              <li><b>switches</b>, lube, films and springs</li>
-              <li><b>keycaps</b>, the part everyone notices</li>
+              <li><b>case</b>: weight and material affect how hollow it sounds</li>
+              <li><b>tape</b>: tape mod on the back of the pcb, for a deeper sound</li>
+              <li><b>pcb</b>: hot-swap sockets save a lot of soldering</li>
+              <li><b>foam</b>: a sheet between the pcb and the plate</li>
+              <li><b>plate</b>: brass is stiff, plastic has some give</li>
+              <li><b>stabilizers</b>: trimmed, so the long keys don't rattle</li>
+              <li><b>switches</b>: swapped and lubed</li>
+              <li><b>keycaps</b>: the part everyone notices</li>
             </ul>
           </div>
           <div data-item="mouse" hidden>
-            <p class="blurb">lighter, quieter clicks, smoother glide. it all adds up over a few hours.</p>
+            <p class="blurb">less weight, quieter clicks, smoother glide. it all adds up over a few hours.</p>
             <ul class="parts">
-              <li><b>skates</b>, swap these first</li>
-              <li><b>bottom shell</b>, where the extra weight hides</li>
-              <li><b>battery</b>, smaller cell, lighter mouse</li>
-              <li><b>board</b>, sensor in the middle, solder everywhere else</li>
-              <li><b>switches and wheel</b>, the click itself</li>
-              <li><b>shell and buttons</b>, grip tape goes here</li>
+              <li><b>skates</b>: swap these first</li>
+              <li><b>bottom shell</b>: where the extra weight hides</li>
+              <li><b>battery</b>: a smaller cell makes a lighter mouse</li>
+              <li><b>board</b>: sensor in the middle, solder everywhere else</li>
+              <li><b>switches and wheel</b>: swapped the switches inside</li>
+              <li><b>grips</b>: ergonomic, on both sides</li>
+              <li><b>shell and buttons</b>: 3d printed</li>
             </ul>
           </div>
           <div data-item="guitar" hidden>
             <p class="blurb">fingerstyle, slap and tap. small setup changes matter more than you would think.</p>
             <ul class="parts">
-              <li><b>body</b>, most of the weight and most of the look</li>
-              <li><b>preamp</b>, a preamp circuit i hid inside the control cavity</li>
-              <li><b>pots and wiring</b>, tone lives in the soldering</li>
-              <li><b>pickguard</b>, an easy way to change the look</li>
-              <li><b>pickups</b>, the biggest change to the sound</li>
-              <li><b>bridge</b>, action and intonation</li>
-              <li><b>neck and frets</b>, leveling, polishing, truss rod</li>
-              <li><b>tuners and strings</b>, the cheapest upgrade there is</li>
+              <li><b>body</b>: most of the weight and most of the look</li>
+              <li><b>preamp</b>: a preamp circuit i hid inside the control cavity</li>
+              <li><b>pots and wiring</b>: tone lives in the soldering</li>
+              <li><b>pickguard</b>: an easy way to change the look</li>
+              <li><b>pickups</b>: the biggest change to the sound</li>
+              <li><b>bridge</b>: action and intonation</li>
+              <li><b>neck and frets</b>: the truss rod adjusts how much the neck bows</li>
+              <li><b>tuners and strings</b>: strings are the cheapest upgrade there is</li>
             </ul>
           </div>
           <div data-item="bass" hidden>
             <p class="blurb">one big humbucker and an active preamp. when it goes quiet, check the battery first.</p>
             <ul class="parts">
-              <li><b>body</b>, big and heavy</li>
-              <li><b>battery</b>, nine volts, and the preamp needs all of them</li>
-              <li><b>preamp</b>, bass, mids and treble before the amp</li>
-              <li><b>pickup</b>, eight fat poles near the bridge</li>
-              <li><b>bridge</b>, string height and spacing</li>
-              <li><b>neck and frets</b>, low action makes slapping easier</li>
-              <li><b>tuners and strings</b>, four strings, plenty to do</li>
+              <li><b>body</b>: big and heavy</li>
+              <li><b>battery</b>: nine volts, and the preamp needs all of them</li>
+              <li><b>preamp</b>: bass, mids and treble before the amp</li>
+              <li><b>pickup</b>: eight fat poles near the bridge</li>
+              <li><b>push-pull knob</b>: pull it up to switch the pickup between series and parallel</li>
+              <li><b>bridge</b>: string height and spacing</li>
+              <li><b>neck and frets</b>: low action makes slapping easier</li>
+              <li><b>tuners and strings</b>: four strings, plenty to do</li>
             </ul>
           </div>
           <div data-item="minecraft" hidden>
             <p class="blurb">i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.</p>
             <ul class="parts">
-              <li><b>surface</b>, looks normal from up here</li>
-              <li><b>open water</b>, the light starts to go</li>
-              <li><b>the dark</b>, you hear it before you see it</li>
-              <li><b>seabed</b>, the way back up is long</li>
+              <li><b>surface</b>: looks normal from up here</li>
+              <li><b>open water</b>: the light starts to go</li>
+              <li><b>the dark</b>: no light gets this far down</li>
+              <li><b>seabed</b>: the way back up is long</li>
             </ul>
           </div>
           <div data-item="mechanical pencil" hidden>
             <p class="blurb">mixing parts between pencils is half the fun.</p>
             <ul class="parts">
-              <li><b>tip</b>, balance starts here</li>
-              <li><b>grip</b>, knurled metal, often from another pencil</li>
-              <li><b>lead tube</b>, holds the spare leads</li>
-              <li><b>barrel</b>, length and color</li>
-              <li><b>clip</b>, easy to take off</li>
-              <li><b>cap</b>, the click</li>
+              <li><b>tip</b>: balance starts here</li>
+              <li><b>spring</b>: push-point nib-knock mod. press down hard and the tip sinks in and bounces back</li>
+              <li><b>grip</b>: knurling keeps it from slipping</li>
+              <li><b>lead tube</b>: holds the spare leads</li>
+              <li><b>barrel</b>: length and color</li>
+              <li><b>clip</b>: easy to take off</li>
+              <li><b>cap</b>: the click</li>
             </ul>
           </div>
           </div>
