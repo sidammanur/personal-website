@@ -1,8 +1,7 @@
 /** Draws a model, its labels and their leader lines. */
 import { arrange, boundsOf } from './geometry.js';
-import { PIXELS } from './models.js';
 
-const CREAM = '#EFE4D2';
+const LIGHT = '#C79B4B';
 const LABEL = '#F0E7DA';
 const LEADER = '#A9A98F';
 const BACKGROUND = '#2A3027';
@@ -11,6 +10,12 @@ const DIMMED = 0.28;
 const DIMMED_LABEL = 0.4;
 /** Narrower than this, the list under the model does the labelling. */
 const LEAST_FOR_LABELS = 560;
+
+/** @param {string} a @param {string} b @param {number} amount how much of b */
+function mix(a, b, amount) {
+  const channel = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5].map((i) => Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * amount).toString(16).padStart(2, '0')).join('')}`;
+}
 
 const shades = new Map();
 /** @param {string} hex @param {number} light */
@@ -35,10 +40,10 @@ function scaleToFit(model, yaw, width, height, labels) {
 
 /**
  * @param {CanvasRenderingContext2D} context
- * @param {{ model: Model, yaw: number, apart: number, highlighted: number, width: number, height: number }} view
- * @returns {{ part: number, points: number[][] }[]} what was drawn, far to near, for finding what's under the pointer
+ * @param {{ model: Model, yaw: number, apart: number, highlighted: number, width: number, height: number, edgeColor: string, lightLevel: number }} view
+ * @returns {{ faces: { part: number, points: number[][] }[], lights: number[][] }} the faces drawn, far to near, and where the lights are
  */
-export function drawModel(context, { model, yaw, apart, highlighted, width, height }) {
+export function drawModel(context, { model, yaw, apart, highlighted, width, height, edgeColor, lightLevel }) {
   const labelled = width > LEAST_FOR_LABELS;
   const labels = { before: labelled && model.labelBothSides ? 150 : 0, after: labelled && !model.alongX ? 160 : 0 };
   // Sized for the opening angle, and smaller only where a turn would push it out of the frame.
@@ -53,26 +58,41 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
     part: index, name: part.name, labelLeft: Boolean(part.labelLeft), left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, leftY: 0, rightY: 0,
   }));
   const drawn = [];
+  /** @type {number[][]} */
+  const lights = [];
   context.lineJoin = 'round';
   context.lineWidth = 0.7;
   for (const { part, solid, faces } of items) {
-    context.globalAlpha = highlighted >= 0 && highlighted !== part ? DIMMED : 1;
+    const dimmed = highlighted >= 0 && highlighted !== part;
+    context.globalAlpha = dimmed && !model.opaque ? DIMMED : 1;
+    let color = solid.look === 'light' ? mix(solid.color, LIGHT, lightLevel * 0.85) : solid.look === 'edges' ? edgeColor : solid.color;
+    if (dimmed && model.opaque) color = mix(color, BACKGROUND, 0.65);
     const tag = tags[part];
-    const plainEdges = solid.pixels || solid.outline.length > 9;
+    const plainEdges = solid.outline.length > 9;
     for (const face of faces) {
       const points = face.points.map(([x, y]) => /** @type {XY} */ ([originX + x * scale, originY + y * scale]));
-      for (const [x, y] of points) {
+      // A label points at what moves with its part, not at a cover that comes off separately.
+      for (const [x, y] of solid.lift === undefined ? points : []) {
         if (x > tag.right) { tag.right = x; tag.rightY = y; }
         if (x < tag.left) { tag.left = x; tag.leftY = y; }
         tag.top = Math.min(tag.top, y);
         tag.bottom = Math.max(tag.bottom, y);
       }
       polygon(context, points);
-      context.fillStyle = tint(solid.color, face.light);
+      if (solid.look === 'edges') {
+        context.strokeStyle = color;
+        context.lineWidth = 1.5;
+        context.stroke();
+        context.lineWidth = 0.7;
+        continue;
+      }
+      // A light shines the same from every side.
+      const light = solid.look === 'light' ? 1 : face.light;
+      context.fillStyle = tint(color, light);
       context.fill();
-      context.strokeStyle = plainEdges ? context.fillStyle : tint(solid.color, face.light * 0.8);
+      context.strokeStyle = plainEdges ? context.fillStyle : tint(color, light * 0.8);
       context.stroke();
-      if (solid.pixels) drawPixels(context, points, solid, face);
+      if (solid.look === 'light') lights.push(points[0]);
       drawn.push({ part, points });
     }
   }
@@ -80,30 +100,13 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
   if (labelled && apart >= 0.35) {
     drawLabels(context, model, tags, highlighted, Math.min(1, (apart - 0.35) / 0.4), width, height, Math.cos(yaw) < 0);
   }
-  return drawn;
+  return { faces: drawn, lights };
 }
 
 function polygon(context, points) {
   context.beginPath();
   points.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
   context.closePath();
-}
-
-/** A grid of slightly different shades, darker around a light middle. */
-function drawPixels(context, corners, solid, face) {
-  const [a, b, c, d] = corners;
-  const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-  const at = (u, v) => mix(mix(a, b, u), mix(d, c, u), v);
-  const middle = (PIXELS - 1) / 2;
-  for (let i = 0; i < PIXELS; i++) {
-    for (let j = 0; j < PIXELS; j++) {
-      const ring = Math.max(Math.abs(i - middle), Math.abs(j - middle));
-      const shade = solid.pixels[face.side * PIXELS * PIXELS + i * PIXELS + j] * (ring === 1 ? 0.62 : 1);
-      polygon(context, [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => at(u / PIXELS, v / PIXELS)));
-      context.fillStyle = tint(ring === 0 ? CREAM : solid.color, face.light * shade);
-      context.fill();
-    }
-  }
 }
 
 function drawLabels(context, model, tags, highlighted, opacity, width, height, turnedAround) {

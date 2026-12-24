@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { arrange, buildFaces, extrude, paintOrder, roundedBox, signedArea } from '../../site/js/bench/geometry.js';
+import { arrange, buildFaces, extrude, liftOf, paintOrder, roundedBox, signedArea } from '../../site/js/bench/geometry.js';
 import { KEYBOARD_ROWS, MODELS } from '../../site/js/bench/models.js';
 
 const TURNS = Array.from({ length: 24 }, (_, i) => (i / 24) * 2 * Math.PI);
@@ -61,4 +61,52 @@ test('the lead tube is always painted before the barrel it slides into', () => {
     const order = arrange(model, yaw, 0).map((item) => item.part);
     assert.ok(order.indexOf(tube) < order.indexOf(barrel));
   }
+});
+
+test("the guitar's cavity cover is off before the preamp board moves", () => {
+  const part = MODELS.guitar.parts.find((p) => p.name === 'preamp');
+  const [board] = part.solids;
+  const cover = part.solids.at(-1);
+  assert.equal(liftOf(part, board, 0.45), 0);
+  assert.equal(liftOf(part, cover, 0.45), cover.lift);
+  assert.ok(liftOf(part, board, 1) > 1 && liftOf(part, board, 1) < liftOf(part, cover, 1));
+});
+
+test("the walls of the dark layer are painted after what's inside, from every side", () => {
+  const dark = MODELS.minecraft.parts[2];
+  // The floor and the large shape. Smaller parts can sit off to one side of a cube, where the order doesn't matter.
+  const inside = dark.solids.filter((s) => s.outline.every(([x, y]) => Math.abs(x) <= 2 && Math.abs(y) <= 2)
+    && Math.min(...s.outline.map(([x]) => x)) <= -1.8);
+  assert.equal(inside.length, 2);
+  for (let yaw = 0.1; yaw < Math.PI * 2; yaw += 0.3) {
+    const towards = [Math.sign(Math.sin(yaw)), Math.sign(Math.cos(yaw))];
+    const order = arrange(MODELS.minecraft, yaw, 0).map((item) => item.solid);
+    const nearWalls = dark.solids.filter((s) => !s.look && s.height === 1
+      && towards.some((sign, axis) => s.outline.every((p) => p[axis] * sign >= 2 - 1e-9))
+      && !towards.some((sign, axis) => s.outline.every((p) => p[axis] * sign <= -2 + 1e-9)));
+    assert.ok(nearWalls.length > 20);
+    // Only what overlaps a cube in height has to come before it.
+    for (const wall of nearWalls) {
+      for (const thing of inside.filter((s) => s.z < wall.z + 1 && s.z + s.height > wall.z)) {
+        assert.ok(order.indexOf(thing) < order.indexOf(wall), `yaw ${yaw}`);
+      }
+    }
+  }
+});
+
+test('each layer of the ocean is darker than the one above', () => {
+  const brightness = (part) => {
+    const colors = part.solids.filter((s) => !s.look && s.outline.length === 4).map((s) => parseInt(s.color.slice(1), 16));
+    return colors.reduce((sum, c) => sum + (c >> 16) + ((c >> 8) & 255) + (c & 255), 0) / colors.length;
+  };
+  const layers = MODELS.minecraft.parts.filter((p) => p.name !== 'the dark').map(brightness);
+  const dark = brightness({ solids: MODELS.minecraft.parts[2].solids.filter((s) => s.height === 1) });
+  assert.ok(layers[0] > layers[1] && layers[1] > dark && dark > layers[2]);
+});
+
+test('the ocean stacks with no gaps, and what is in the dark stays below its walls', () => {
+  const spans = MODELS.minecraft.parts.map((p) => p.solids.find((s) => s.look === 'edges')).map((s) => [s.z, s.z + s.height]);
+  for (let i = 1; i < spans.length; i++) assert.equal(spans[i][1], spans[i - 1][0]);
+  const dark = MODELS.minecraft.parts[2];
+  for (const solid of dark.solids) assert.ok(solid.z + solid.height <= spans[2][1]);
 });

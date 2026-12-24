@@ -197,6 +197,66 @@ test('bench: pointing at a line in the list lights it', async ({ page }) => {
   await expect(item).toHaveClass('lit');
 });
 
+test('minecraft: version cubes work by click and by keyboard', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await expect(page.locator('#versions')).toBeHidden();
+  await page.getByRole('button', { name: 'minecraft', exact: true }).click();
+  const picture = () => page.locator('#bench-canvas').evaluate((c) => c.toDataURL());
+  const note = page.locator('#version-note');
+  let last = await picture();
+  for (const [name, text] of [
+    ['1.8.9', 'from before attacks had a cooldown'], ['1.12', 'a favorite of big modpacks'],
+    ['1.21', 'trial chambers and the mace'], ['26.1', 'the first one named after its year'],
+  ]) {
+    const button = page.getByRole('button', { name, exact: true });
+    if (name === '1.8.9') await button.click();
+    else { await button.focus(); await page.keyboard.press('Enter'); }
+    await expect(note).toHaveText(text);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#versions [aria-pressed="true"]')).toHaveCount(1);
+    await expect.poll(picture).not.toBe(last);
+    last = await picture();
+  }
+  await page.getByRole('button', { name: 'keyboard', exact: true }).click();
+  await expect(page.locator('#versions')).toBeHidden();
+});
+
+test('minecraft: the lights show only when apart, and go out near the pointer', async ({ page }) => {
+  await ready(page);
+  await page.getByRole('button', { name: 'minecraft', exact: true }).click();
+  await page.mouse.move(2, 2);
+  await page.locator('#stage').scrollIntoViewIfNeeded();
+  await expect(page.locator('#apart')).toHaveValue('100', { timeout: 5000 });
+  /** Where the gold is, in CSS pixels. Nothing else in the column is that color. */
+  const gold = () => page.locator('#bench-canvas').evaluate((canvas) => {
+    const ratio = canvas.width / canvas.clientWidth;
+    const { data, width } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0; let x = 0; let y = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 200 && data[i] > 150 && data[i] - data[i + 2] > 60) { count++; x += (i / 4) % width; y += Math.floor(i / 4 / width); }
+    }
+    return { count, x: x / count / ratio, y: y / count / ratio };
+  });
+  const lit = await gold();
+  expect(lit.count).toBeGreaterThan(10);
+  const box = await page.locator('#bench-canvas').boundingBox();
+  await page.mouse.move(box.x + lit.x + 60, box.y + lit.y);
+  await expect.poll(async () => (await gold()).count).toBe(0);
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await expect.poll(async () => (await gold()).count).toBeGreaterThan(10);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(box.x + lit.x + 60, box.y + lit.y);
+  await page.waitForTimeout(300);
+  expect((await gold()).count).toBeGreaterThan(10);
+  await page.locator('#apart').fill('0');
+  await expect.poll(async () => (await gold()).count).toBe(0);
+  // Highlighting a layer must not give it away either.
+  await page.locator('[data-item="minecraft"] li').first().hover();
+  await page.waitForTimeout(100);
+  expect((await gold()).count).toBe(0);
+});
+
 test('sound turns on and off, and starts off every time', async ({ page }) => {
   await ready(page);
   const button = page.locator('#sound');

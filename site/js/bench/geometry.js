@@ -166,11 +166,15 @@ export function paintOrder(items, yaw, alongX) {
 
   /** Negative when a goes first, positive when b does, 0 when it doesn't matter. */
   const compare = (a, b) => {
+    /** @type {number[]} */
+    const orders = [];
     for (const axis of [2, 1, 0]) {
       const direction = Math.abs(towardsViewer[axis]) < TOUCHING ? 0 : Math.sign(towardsViewer[axis]);
-      if (extents[a][axis][1] <= extents[b][axis][0] + TOUCHING) return -direction;
-      if (extents[b][axis][1] <= extents[a][axis][0] + TOUCHING) return direction;
+      if (extents[a][axis][1] <= extents[b][axis][0] + TOUCHING) orders.push(-direction);
+      else if (extents[b][axis][1] <= extents[a][axis][0] + TOUCHING) orders.push(direction);
     }
+    // If two gaps disagree, neither solid can cover the other. Picking one anyway can send the order in circles.
+    if (orders.length) return orders.every((order) => order === orders[0]) ? orders[0] : 0;
     if (items[a].insideNext !== items[b].insideNext) return items[a].insideNext ? -1 : 1;
     return middle[a] - middle[b];
   };
@@ -207,8 +211,18 @@ function orderWithin(part, index, yaw) {
   const cached = orders.get(part) ?? new Map();
   orders.set(part, cached);
   const key = `${Math.sign(Math.cos(yaw))},${Math.sign(Math.sin(yaw))}`;
-  if (!cached.has(key)) cached.set(key, paintOrder(part.solids.map((solid) => ({ solid, part: index, offset: 0 })), yaw, false));
+  if (!cached.has(key)) {
+    const items = part.solids.map((solid) => ({ solid, part: index, offset: 0 }));
+    const isEdges = (item) => item.solid.look === 'edges';
+    cached.set(key, [...paintOrder(items.filter((item) => !isEdges(item)), yaw, false), ...items.filter(isEdges)]);
+  }
   return /** @type {Placed[]} */ (cached.get(key));
+}
+
+/** How far a solid has moved. @param {ModelPart} part @param {Solid} solid @param {number} apart */
+export function liftOf(part, solid, apart) {
+  const [from, to] = solid.during ?? [0, 1];
+  return (solid.lift ?? part.lift) * Math.max(0, Math.min(1, (apart - from) / (to - from)));
 }
 
 /**
@@ -222,10 +236,11 @@ export function arrange(model, yaw, apart) {
   let placed;
   if (alongX) {
     placed = paintOrder(model.parts.flatMap((part, index) => part.solids.map((solid) => (
-      { solid, part: index, offset: part.lift * apart, insideNext: part.insideNext }))), yaw, true);
+      { solid, part: index, offset: liftOf(part, solid, apart), insideNext: part.insideNext }))), yaw, true);
   } else {
-    // These are stacked from the bottom up, so the parts themselves are already in order.
-    placed = model.parts.flatMap((part, index) => orderWithin(part, index, yaw).map((item) => ({ ...item, offset: part.lift * apart })));
+    // These are stacks, so the parts only need to go from the bottom up.
+    const layers = model.parts.map((part, index) => orderWithin(part, index, yaw).map((item) => ({ ...item, offset: liftOf(part, item.solid, apart) })));
+    placed = (model.topDown ? layers.reverse() : layers).flat();
   }
   return placed.map((item) => ({ part: item.part, solid: item.solid, faces: buildFaces(item, yaw, alongX) }));
 }

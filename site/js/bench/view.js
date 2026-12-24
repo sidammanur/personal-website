@@ -3,11 +3,15 @@ import { byId, prepareCanvas } from '../canvas.js';
 import { drawModel } from './draw.js';
 import { MODELS } from './models.js';
 
+/** The ocean's edge lines, until a version is picked. */
+const EDGES = '#A9A6A1';
 const OPEN_DELAY = 250;
 const OPEN_TIME = 1100;
 const TURN_PER_PIXEL = 0.008;
 const TURN_PER_KEY = 0.15;
 const TURN = Math.PI * 2;
+/** The lights in the dark go out when the pointer is this close. */
+const LIGHTS_OUT = 110;
 
 /** Is a point inside an outline? Counts the edges to its right. */
 function contains(points, x, y) {
@@ -27,6 +31,9 @@ export function startBench(reducedMotion) {
   const tabs = /** @type {HTMLButtonElement[]} */ ([...byId('tabs').children]);
   const texts = /** @type {HTMLElement[]} */ ([...byId('bench-text').children]);
   const names = Object.keys(MODELS);
+  const versions = /** @type {HTMLElement} */ (byId('versions'));
+  const versionNote = byId('version-note');
+  const versionButtons = /** @type {HTMLButtonElement[]} */ ([...versions.querySelectorAll('button')]);
 
   let current = 0;
   let yaw = MODELS[names[0]].yaw;
@@ -37,7 +44,11 @@ export function startBench(reducedMotion) {
   let openingSince = -1;
   let frame = 0;
   /** @type {ReturnType<typeof drawModel>} */
-  let drawn = [];
+  let drawn = { faces: [], lights: [] };
+  /** @type {{ x: number, y: number } | null} */
+  let pointer = null;
+  let lightLevel = 1;
+  let edgeColor = EDGES;
   /** @type {{ x: number, yaw: number } | null} */
   let drag = null;
 
@@ -53,9 +64,19 @@ export function startBench(reducedMotion) {
       if (progress < 1) wake();
       else openingSince = -1;
     }
+    dimLights();
     const width = stage.clientWidth;
     const height = stage.clientHeight;
-    drawn = drawModel(prepareCanvas(canvas, width, height), { model: model(), yaw, apart, highlighted, width, height });
+    drawn = drawModel(prepareCanvas(canvas, width, height), { model: model(), yaw, apart, highlighted, width, height, edgeColor, lightLevel });
+  }
+  /** Fade the lights out as the pointer gets close, and back once it leaves. */
+  function dimLights() {
+    const at = pointer;
+    const close = at && !reducedMotion.matches && drawn.lights.some(([x, y]) => Math.hypot(x - at.x, y - at.y) < LIGHTS_OUT);
+    const target = close ? 0 : 1;
+    if (lightLevel === target) return;
+    lightLevel = reducedMotion.matches || Math.abs(target - lightLevel) < 0.02 ? target : lightLevel + (target - lightLevel) * 0.16;
+    wake();
   }
   function wake() {
     if (!frame && visible) frame = requestAnimationFrame(render);
@@ -93,7 +114,8 @@ export function startBench(reducedMotion) {
     current = index;
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
     texts.forEach((text, i) => { text.hidden = i !== index; });
-    canvas.setAttribute('aria-label', names[index] === 'minecraft' ? 'turn the command blocks' : `turn the ${names[index]}`);
+    versions.hidden = names[index] !== 'minecraft';
+    canvas.setAttribute('aria-label', names[index] === 'minecraft' ? 'turn the column of ocean' : `turn the ${names[index]}`);
     setYaw(model().yaw);
     open();
   }
@@ -103,6 +125,12 @@ export function startBench(reducedMotion) {
     item.addEventListener('pointerenter', () => highlight(i));
     item.addEventListener('pointerleave', () => highlight(-1));
   }));
+  versionButtons.forEach((button) => button.addEventListener('click', () => {
+    versionButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+    versionNote.textContent = button.dataset.note ?? '';
+    edgeColor = getComputedStyle(button).getPropertyValue('--cube').trim();
+    wake();
+  }));
   slider.addEventListener('input', () => { opened = true; setApart(Number(slider.value) / 100); });
 
   canvas.addEventListener('pointerdown', (event) => {
@@ -111,16 +139,22 @@ export function startBench(reducedMotion) {
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (drag) { setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL); return; }
     const box = canvas.getBoundingClientRect();
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
-    highlight(drawn.findLast((face) => contains(face.points, x, y))?.part ?? -1);
+    pointer = { x, y };
+    if (drawn.lights.length) wake();
+    if (drag) setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL);
+    else highlight(drawn.faces.findLast((face) => contains(face.points, x, y))?.part ?? -1);
   });
   const drop = () => { drag = null; };
   canvas.addEventListener('pointerup', drop);
   canvas.addEventListener('pointercancel', drop);
-  canvas.addEventListener('pointerleave', () => { if (!drag) highlight(-1); });
+  canvas.addEventListener('pointerleave', () => {
+    pointer = null;
+    wake();
+    if (!drag) highlight(-1);
+  });
   canvas.addEventListener('keydown', (event) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!direction) return;

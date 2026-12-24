@@ -2,6 +2,7 @@
  * The six things that come apart. Lengths are in each model's own units.
  * The words next to each one are in index.html. Its part names have to match the names here.
  */
+import { seededRandom } from '../chip/layout.js';
 import { circle, clip, extrude, moved, roundedBox, smooth } from './geometry.js';
 
 const GOLD = '#E2BD72';
@@ -151,7 +152,19 @@ function guitar() {
     yaw: -0.42,
     labelBothSides: true,
     parts: [
-      { name: 'body', lift: 0, solids: [extrude(smooth(GUITAR_BODY), 0, 0.9, BRICK)] },
+      { name: 'body', lift: 0, solids: [extrude(smooth(GUITAR_BODY), 0, 0.89, BRICK), boxAt(-7, -1.75, 1.4, 0.9, 0.1, 0.89, 0.01, '#332C2F')] },
+      {
+        name: 'preamp',
+        lift: 1.2,
+        labelLeft: true,
+        solids: /** @type {Solid[]} */ ([
+          // The board waits for the cavity's cover to come off.
+          { ...boxAt(-7, -1.75, 1.2, 0.7, 0.05, 0.9, 0.05, MOSS), during: [0.45, 1] },
+          { ...boxAt(-7.2, -1.75, 0.4, 0.3, 0.03, 0.95, 0.02, COAL), during: [0.45, 1] },
+          { ...boxAt(-6.7, -1.75, 0.2, 0.4, 0.03, 0.95, 0.02, GOLD), during: [0.45, 1] },
+          { ...boxAt(-7, -1.75, 1.6, 1.1, 0.12, 0.97, 0.06, CREAM), lift: 2.6, during: [0, 0.45] },
+        ]),
+      },
       {
         name: 'pots and wiring',
         lift: 1.3,
@@ -203,26 +216,64 @@ function bass() {
   };
 }
 
-/* ---- command blocks ---- */
+/* ---- a column of ocean ---- */
 
-/** Random shades for the pixels on a cube: 5 x 5 on each of 6 sides. */
-export const PIXELS = 5;
+const SURFACE = '#6F9A94';
+const OPEN_WATER = '#44706F';
+const DARK_WATER = '#203B40';
+const SEABED = '#172427';
+const SHADOW = '#0E171A';
+const WIDE = 6;
 
-function commandBlocks() {
-  let state = 5;
-  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
-  const cube = (x, color) => [{
-    ...extrude([[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]], x, 2.4, color),
-    pixels: Array.from({ length: PIXELS * PIXELS * 6 }, () => 0.8 + random() * 0.36),
-  }];
+/** Cubes one unit wide, stacked in layers that get darker with depth. */
+function ocean() {
+  const random = seededRandom(5);
+  /** A slightly lighter or darker version of a color, so the cubes don't look like one block. */
+  const varied = (hex) => {
+    const shade = 0.93 + random() * 0.14;
+    return `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * shade)).toString(16).padStart(2, '0')).join('')}`;
+  };
+  /** One level of cubes. A hollow one is only the outside ring, for where the inside is never seen. */
+  const level = (z, color, hollow = false) => {
+    /** @type {Solid[]} */
+    const cubes = [];
+    for (let x = 0; x < WIDE; x++) {
+      for (let y = 0; y < WIDE; y++) {
+        const outside = x === 0 || y === 0 || x === WIDE - 1 || y === WIDE - 1;
+        if (outside || !hollow) cubes.push(block(x - 2.5, y - 2.5, 1, 1, z, 1, varied(color)));
+      }
+    }
+    return cubes;
+  };
+  const block = (x, y, width, depth, z, height, color) => (
+    extrude(moved([[-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]], x, y), z, height, color));
+  /** @returns {Solid} */
+  const edges = (z, height) => ({ ...block(0, 0, WIDE, WIDE, z, height, STEEL), look: 'edges' });
+  /** @returns {Solid} */
+  const light = (x) => ({ ...block(x, 1.16, 0.3, 0.12, 3.56, 0.26, SHADOW), look: 'light' });
+
   return {
     yaw: 0.72,
-    alongX: true,
+    topDown: true,
+    opaque: true,
     parts: [
-      { name: 'trigger', lift: -4.2, solids: cube(-4.8, GOLD) },
-      { name: 'particle trail', lift: -1.4, solids: cube(-2.4, PLUM) },
-      { name: 'gravity pull', lift: 1.4, solids: cube(0, COAL) },
-      { name: 'tnt chain', lift: 4.2, solids: cube(2.4, BRICK) },
+      { name: 'surface', lift: 8, solids: [...level(6, SURFACE), edges(6, 1)] },
+      { name: 'open water', lift: 6, solids: [...level(4, OPEN_WATER, true), ...level(5, OPEN_WATER), edges(4, 2)] },
+      {
+        name: 'the dark',
+        lift: 2,
+        solids: [
+          block(0, 0, 4, 4, 1, 0.1, SHADOW),
+          ...[1, 2, 3].flatMap((z) => level(z, DARK_WATER, true)),
+          // Something large, below the top of the walls, so the water above hides it until the layers part.
+          block(0, 0, 3.6, 2.2, 1.1, 2, SHADOW),
+          block(0.1, 0.05, 2.8, 2.1, 3.1, 0.8, SHADOW),
+          light(-0.5),
+          light(0.65),
+          edges(1, 3),
+        ],
+      },
+      { name: 'seabed', lift: 0, solids: [...level(0, SEABED), block(-1.5, 0.5, 1, 1, 1, 0.5, varied(SEABED)), block(0.5, -1.5, 1, 1, 1, 0.8, varied(SEABED)), edges(0, 1)] },
     ],
   };
 }
@@ -253,6 +304,6 @@ export const MODELS = {
   mouse: mouse(),
   guitar: guitar(),
   bass: bass(),
-  minecraft: commandBlocks(),
+  minecraft: ocean(),
   'mechanical pencil': pencil(),
 };
