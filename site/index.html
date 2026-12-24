@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sidd Ammanur</title>
+  <meta name="description" content="I study computer science at Texas A&amp;M, on a pathway to computer engineering at Georgia Tech. I like chip design, optimization, and taking things apart to make them better.">
+  <meta name="theme-color" content="#21181d">
+  <link rel="preload" href="fonts/familjen-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/familjen-grotesk-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/site.css">
+  <script>document.documentElement.classList.add('js')</script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="intro" id="intro">
+    <canvas id="chip-canvas" aria-hidden="true"></canvas>
+    <div class="intro-inner">
+      <div class="intro-text" id="intro-text">
+        <h1 class="name">sidd ammanur</h1>
+        <p class="lead">i study computer science at texas a&amp;m, on a pathway to computer engineering at georgia tech. i like chip design, optimization, and taking things apart to make them better.</p>
+        <p class="links"><a href="mailto:ammanur.siddharth@gmail.com">ammanur.siddharth@gmail.com</a><a href="https://github.com/sidammanur">github</a><a href="https://www.linkedin.com/in/siddharth-ammanur/">linkedin</a></p>
+        <div class="rows">
+          <section class="row">
+            <h2>building</h2>
+            <ul>
+              <li data-wire="0"><a href="https://github.com/sidammanur/WoodGrain">woodgrain</a>: a wire router for chips that share a package, in rust and lean</li>
+              <li data-wire="1"><a href="https://sidammanur.github.io/CrashLens/">crashlens</a>: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx</li>
+              <li>a smart dashcam to go with it</li>
+            </ul>
+          </section>
+          <section class="row">
+            <h2>research</h2>
+            <ul>
+              <li data-wire="2"><a href="https://github.com/sidammanur/3DFrameFieldVisualization">frame field visualization</a>: geometry optimization on 3d meshes at the university of houston, 2024 to 2026</li>
+            </ul>
+          </section>
+          <section class="row">
+            <h2>leadership</h2>
+            <ul>
+              <li data-wire="3">junior officer, <a href="https://getinvolved.tamu.edu/org/acpc">aggie competitive programming club</a>. i write problems and plan the curriculum. 2026 to now</li>
+              <li data-wire="4" id="cs-club">president, slhs computer science club, 2025 to 2026</li>
+              <li data-wire="5" id="honor-society">president, slhs computer science honor society, 2025 to 2026</li>
+            </ul>
+          </section>
+          <section class="row">
+            <h2>competing</h2>
+            <ul>
+              <li>usaco gold, icpc regional qualifier, uil computer science state champion</li>
+            </ul>
+          </section>
+          <section class="row">
+            <h2>learning</h2>
+            <ul>
+              <li>digital logic, verilog, and lean 4</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="chip-column needs-js">
+        <div class="chip" id="chip">
+          <a class="chip-block" href="https://github.com/sidammanur/WoodGrain" aria-label="woodgrain on github"></a>
+          <a class="chip-block" href="https://sidammanur.github.io/CrashLens/" aria-label="crashlens demo"></a>
+          <a class="chip-block" href="#research" aria-label="frame fields, further down"></a>
+          <a class="chip-block" href="https://getinvolved.tamu.edu/org/acpc" aria-label="acpc, aggie competitive programming club"></a>
+          <a class="chip-block" href="#cs-club" aria-label="cs club, under leadership"></a>
+          <a class="chip-block" href="#honor-society" aria-label="honor society, under leadership"></a>
+        </div>
+        <p class="chip-caption"><span id="chip-note">six wires, tuned like a guitar</span><button type="button" class="sound" id="sound" aria-pressed="false">turn sound on</button></p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="field" id="research">
+      <canvas class="needs-js" id="field-canvas" role="img" aria-label="a frame field drawn as curving lines around four points"></canvas>
+      <div class="field-inner">
+        <div class="field-text" id="field-text">
+          <h2 class="section-title">frame fields</h2>
+          <p>a frame field gives every spot on a surface a set of directions, so you can lay a clean grid over it. the numbered points are where the grid can't line up.</p>
+          <p>finding a good one is an optimization problem: move the points until the lines bend as little as possible. i did this on 3d meshes, and woodgrain grew out of the same idea.</p>
+          <div class="field-controls needs-js">
+            <button type="button" class="optimize" id="optimize">optimize it</button>
+            <p>bending <strong class="bend" id="bend">4.29</strong></p>
+          </div>
+          <p class="field-hint needs-js">or drag a point and watch the number.</p>
+          <p class="visually-hidden" id="field-status" role="status"></p>
+        </div>
+      </div>
+      <button type="button" class="point point-three needs-js" aria-label="three-way point. drag it, or use the arrow keys."><span>3</span></button>
+      <button type="button" class="point needs-js" aria-label="five-way point. drag it, or use the arrow keys."><span>5</span></button>
+      <button type="button" class="point needs-js" aria-label="five-way point. drag it, or use the arrow keys."><span>5</span></button>
+      <button type="button" class="point point-three needs-js" aria-label="three-way point. drag it, or use the arrow keys."><span>3</span></button>
+    </section>
+
+    <section class="mods" id="mods">
+      <div class="mods-inner">
+        <div class="mods-head">
+          <h2 class="section-title">things i mod</h2>
+          <div class="tabs needs-js" id="tabs" role="group" aria-label="pick something to take apart">
+          <button type="button" aria-pressed="true">keyboard</button>
+          <button type="button" aria-pressed="false">mouse</button>
+          <button type="button" aria-pressed="false">guitar</button>
+          <button type="button" aria-pressed="false">bass</button>
+          <button type="button" aria-pressed="false">minecraft</button>
+          <button type="button" aria-pressed="false">mechanical pencil</button>
+          </div>
+        </div>
+        <div class="bench">
+          <div class="bench-view needs-js">
+            <div class="stage" id="stage"><canvas id="bench-canvas" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-label="turn the keyboard"></canvas></div>
+            <div class="apart"><label for="apart">take it apart</label><input id="apart" type="range" min="0" max="100" value="100"></div>
+          </div>
+          <div class="bench-text" id="bench-text">
+          <div data-item="keyboard">
+            <p class="blurb">every layer changes how it sounds and feels, so every layer is fair game.</p>
+            <ul class="parts">
+              <li><b>case</b>, weight and foam decide how hollow it sounds</li>
+              <li><b>foam</b>, kills the ping</li>
+              <li><b>pcb</b>, hot-swap sockets save a lot of soldering</li>
+              <li><b>plate</b>, brass is stiff, plastic has some give</li>
+              <li><b>switches</b>, lube, films and springs</li>
+              <li><b>keycaps</b>, the part everyone notices</li>
+            </ul>
+          </div>
+          <div data-item="mouse" hidden>
+            <p class="blurb">lighter, quieter clicks, smoother glide. it all adds up over a few hours.</p>
+            <ul class="parts">
+              <li><b>skates</b>, swap these first</li>
+              <li><b>bottom shell</b>, where the extra weight hides</li>
+              <li><b>battery</b>, smaller cell, lighter mouse</li>
+              <li><b>board</b>, sensor in the middle, solder everywhere else</li>
+              <li><b>switches and wheel</b>, the click itself</li>
+              <li><b>shell and buttons</b>, grip tape goes here</li>
+            </ul>
+          </div>
+          <div data-item="guitar" hidden>
+            <p class="blurb">fingerstyle, slap and tap. small setup changes matter more than you would think.</p>
+            <ul class="parts">
+              <li><b>body</b>, most of the weight and most of the look</li>
+              <li><b>pots and wiring</b>, tone lives in the soldering</li>
+              <li><b>pickguard</b>, an easy way to change the look</li>
+              <li><b>pickups</b>, the biggest change to the sound</li>
+              <li><b>bridge</b>, action and intonation</li>
+              <li><b>neck and frets</b>, leveling, polishing, truss rod</li>
+              <li><b>tuners and strings</b>, the cheapest upgrade there is</li>
+            </ul>
+          </div>
+          <div data-item="bass" hidden>
+            <p class="blurb">one big humbucker and an active preamp. when it goes quiet, check the battery first.</p>
+            <ul class="parts">
+              <li><b>body</b>, big and heavy</li>
+              <li><b>battery</b>, nine volts, and the preamp needs all of them</li>
+              <li><b>preamp</b>, bass, mids and treble before the amp</li>
+              <li><b>pickup</b>, eight fat poles near the bridge</li>
+              <li><b>bridge</b>, string height and spacing</li>
+              <li><b>neck and frets</b>, low action makes slapping easier</li>
+              <li><b>tuners and strings</b>, four strings, plenty to do</li>
+            </ul>
+          </div>
+          <div data-item="minecraft" hidden>
+            <p class="blurb">a black hole gun made only of command blocks. no mods, no datapacks.</p>
+            <ul class="parts">
+              <li><b>trigger</b>, fires the rest of the chain</li>
+              <li><b>particle trail</b>, so you can see the shot</li>
+              <li><b>gravity pull</b>, drags every nearby entity in</li>
+              <li><b>tnt chain</b>, what happens when they get there</li>
+            </ul>
+          </div>
+          <div data-item="mechanical pencil" hidden>
+            <p class="blurb">mixing parts between pencils is half the fun.</p>
+            <ul class="parts">
+              <li><b>tip</b>, balance starts here</li>
+              <li><b>grip</b>, knurled metal, often from another pencil</li>
+              <li><b>lead tube</b>, holds the spare leads</li>
+              <li><b>barrel</b>, length and color</li>
+              <li><b>clip</b>, easy to take off</li>
+              <li><b>cap</b>, the click</li>
+            </ul>
+          </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="contact" id="contact">
+    <div class="contact-inner">
+      <h2 class="section-title">contact</h2>
+      <p class="links"><a href="mailto:ammanur.siddharth@gmail.com">ammanur.siddharth@gmail.com</a><a href="https://github.com/sidammanur">github</a><a href="https://www.linkedin.com/in/siddharth-ammanur/">linkedin</a></p>
+    </div>
+  </footer>
+</body>
+</html>

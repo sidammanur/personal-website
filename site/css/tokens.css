@@ -1,0 +1,37 @@
+:root {
+  /* dark sections */
+  --plum-900: #21181d;
+  --moss-900: #2a3027;
+  --cream-100: #f0e7da;
+  --cream-300: #d6c9ba;
+  --taupe-400: #b5a396;
+  --gold-200: #f0cf8b;
+  --gold-400: #e2bd72;
+  --gold-500: #c79b4b;
+  --moss-300: #c5c3b0;
+  --moss-500: #7e8c62;
+  --moss-700: #4b5446;
+
+  /* frame field section */
+  --sand-200: #e7dbc8;
+  --plum-700: #5b2f49;
+  --plum-950: #2a1e24;
+  --plum-500: #5e4b50;
+  --ochre-600: #b07a1e;
+  --ink-on-ochre: #1e1418;
+  --white: #ffffff;
+
+  --font: 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  --size-name: clamp(54px, 5.6vw, 80px);
+  --size-heading: clamp(38px, 4vw, 54px);
+  --size-contact: clamp(20px, 1.8vw, 24px);
+  --size-intro: 21px;
+  --size-blurb: 20px;
+  --size-field: 19px;
+  --size-body: 18px;
+  --size-small: 17px;
+
+  --gutter: clamp(20px, 4.5vw, 60px);
+  --page: 1240px;
+  --radius: 3px;
+}
