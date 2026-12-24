@@ -111,6 +111,10 @@ html:not(.js) .needs-js { display: none; }
   font-size: var(--size-small);
 }
 .chip-caption span { background: var(--plum-900); }
+/* Below this the chip drops under the text and has no wires. */
+@media (max-width: 896px) {
+  .chip-caption span { display: none; }
+}
 .sound {
   min-height: 44px;
   padding: 0 18px;
