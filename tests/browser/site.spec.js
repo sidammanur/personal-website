@@ -18,7 +18,7 @@ const test = base.extend({
 const LINKS = [
   'https://github.com/sidammanur', 'https://www.linkedin.com/in/siddharth-ammanur/',
   'https://github.com/sidammanur/WoodGrain', 'https://sidammanur.github.io/CrashLens/',
-  'https://github.com/sidammanur/3DFrameFieldVisualization', 'https://getinvolved.tamu.edu/org/acpc',
+  'https://github.com/sidammanur/3DFrameFieldVisualization', 'https://tamuacpc.org/home',
 ];
 const ROWS = [
   'woodgrain: a wire router for chips that share a package, in rust and lean',
