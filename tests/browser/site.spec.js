@@ -221,7 +221,7 @@ test('bench: tabs, slider and turning', async ({ page }) => {
   await expect(slider).toHaveValue('100', { timeout: 5000 });
   const canvas = page.locator('#bench-canvas');
   for (const name of TABS) {
-    const tab = page.getByRole('button', { name, exact: true });
+    const tab = page.locator('#tabs').getByRole('button', { name, exact: true });
     await tab.click();
     await expect(tab).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#bench-text > :visible')).toHaveCount(1);
@@ -243,11 +243,41 @@ test('bench: tabs, slider and turning', async ({ page }) => {
   await expect(canvas).toHaveAttribute('aria-valuenow', '54');
 });
 
-test('bench: pointing at a line in the list lights it', async ({ page }) => {
+test('bench: a mod is gold in the list and on the drawing, and each one lights the other', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
-  const item = page.locator('[data-item="keyboard"] li').nth(2);
-  await item.hover();
-  await expect(item).toHaveClass('lit');
+  const gold = 'rgb(226, 189, 114)';
+  const lit = 'rgb(240, 207, 139)';
+  for (const [item, mod, plain] of [['keyboard', 'tape mod', 'plate'], ['mouse', 'shell', 'battery'], ['guitar', 'hidden preamp', 'body'], ['bass', 'push-pull knob', 'preamp'], ['mechanical pencil', 'push-point nib', 'tip']]) {
+    await page.getByRole('button', { name: item, exact: true }).click();
+    await page.mouse.move(2, 2);
+    const line = page.locator(`[data-item="${item}"] li`).filter({ hasText: mod });
+    const listed = line.getByRole('button');
+    const label = page.locator('#labels').getByText(mod, { exact: true });
+    await expect(label).toHaveCSS('color', gold);
+    await expect(line.locator('b')).toHaveCSS('color', gold);
+    await expect(page.locator('#labels').getByText(plain, { exact: true })).toHaveCSS('color', 'rgb(240, 231, 218)');
+    for (const pick of [() => line.hover(), () => label.hover(), () => listed.focus(), () => label.focus()]) {
+      await pick();
+      await expect(line).toHaveClass('lit');
+      await expect(label).toHaveCSS('color', lit);
+      await page.mouse.move(2, 2);
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+      await expect(line).not.toHaveClass('lit');
+      await expect(label).toHaveCSS('color', gold);
+    }
+  }
+});
+
+test('bench: the other parts are listed only where the drawing has no names', async ({ page }) => {
+  await ready(page);
+  for (const [width, labelled] of [[390, false], [940, false], [1440, true]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('#stage').scrollIntoViewIfNeeded();
+    await expect(page.locator('#labels')).toBeVisible({ visible: labelled, timeout: 5000 });
+    await expect(page.locator('[data-item="keyboard"] .also-inside')).toBeVisible({ visible: !labelled });
+  }
 });
 
 test('minecraft: version cubes work by click and by keyboard', async ({ page }) => {
@@ -310,6 +340,52 @@ test('minecraft: the lights show only when apart, and go out near the pointer', 
   expect((await gold()).count).toBe(0);
 });
 
+test('the cursor is a probe everywhere, except over text', async ({ page }) => {
+  const cursorOf = (selector) => page.locator(selector).first().evaluate((element) => getComputedStyle(element).cursor);
+  const uses = async (selector, image, fallback) => {
+    const found = await cursorOf(selector);
+    expect(found, selector).toMatch(new RegExp(`/img/cursors/${image}\\.png.* 6 6, ${fallback}$`));
+    return found;
+  };
+  await ready(page);
+  await uses('html', 'probe', 'auto');
+  for (const selector of ['.lead', '.name', '[data-wire="0"]', '.blurb']) expect(await cursorOf(selector)).toBe('text');
+  for (const selector of ['.links a', '.chip-block', '#sound', '#optimize', '.parts button']) await uses(selector, 'probe-link', 'pointer');
+  for (const selector of ['.point', '#bench-canvas', '#apart']) await uses(selector, 'probe-drag', 'grab');
+  const point = page.locator('.point').first();
+  await point.scrollIntoViewIfNeeded();
+  const at = await centre(point);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await uses('.point', 'probe-dragging', 'grabbing');
+  await page.mouse.move(at.x + 40, at.y + 20, { steps: 3 });
+  await uses('.point', 'probe-dragging', 'grabbing');
+  await page.mouse.up();
+  await uses('.point', 'probe-drag', 'grab');
+});
+
+test("the cursor's hotspot is the tip of the probe", async ({ page }) => {
+  await ready(page);
+  for (const name of ['probe', 'probe-link', 'probe-drag', 'probe-dragging']) {
+    for (const scale of [1, 2]) {
+      const image = await page.evaluate(async (url) => {
+        const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+        const gold = [];
+        for (let y = 0; y < bitmap.height; y++) for (let x = 0; x < bitmap.width; x++) if (data[(y * bitmap.width + x) * 4] > 150 && data[(y * bitmap.width + x) * 4 + 3] > 200) gold.push([x, y]);
+        return { width: bitmap.width, height: bitmap.height, gold };
+      }, `/img/cursors/${name}${scale === 2 ? '@2x' : ''}.png`);
+      expect([image.width, image.height], name).toEqual([32 * scale, 32 * scale]);
+      // The pointed-at pixel is gold, and on the plain probe nothing gold sticks out past it.
+      expect(image.gold.some(([x, y]) => Math.floor(x / scale) === 6 && Math.floor(y / scale) === 6), `${name} ${scale}x`).toBe(true);
+      if (name === 'probe') expect(Math.min(...image.gold.map(([x, y]) => (x + y) / 2 / scale))).toBeGreaterThanOrEqual(6);
+    }
+  }
+});
+
 test('sound turns on and off, and starts off every time', async ({ page }) => {
   await ready(page);
   const button = page.locator('#sound');
@@ -319,6 +395,66 @@ test('sound turns on and off, and starts off every time', async ({ page }) => {
   await expect(button).toHaveCSS('background-color', 'rgb(226, 189, 114)');
   await button.click();
   await expect(button).toHaveText('turn sound on');
+});
+
+test('sound: fades in over about two seconds, never jumps, and never gets loud', async ({ page }) => {
+  await ready(page);
+  // Render the real sound graph faster than real time, and read the samples.
+  const heard = await page.evaluate(async () => {
+    const { buildSound, LOUDEST } = await import(new URL('js/chip/sound.js', location.href).href);
+    const rate = 44100;
+    /** Run steps, each at its own time in seconds, against silence. */
+    const record = async (seconds, steps) => {
+      const context = new OfflineAudioContext(1, rate * seconds, rate);
+      const sound = buildSound(context);
+      sound.setOn(true, 0);
+      for (const [time, wire] of steps) sound.swell(wire, time);
+      return (await context.startRendering()).getChannelData(0);
+    };
+    const peak = (samples, from, to) => samples.slice(from * rate, to * rate).reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+    const largestStep = (samples) => samples.reduce((most, v, i) => (i ? Math.max(most, Math.abs(v - samples[i - 1])) : most), 0);
+    const hum = await record(6, []);
+    // Cross all six wires over and over, a tenth of a second each, then rest.
+    const crossing = await record(8, Array.from({ length: 40 }, (_, i) => [3 + i / 10, i < 39 ? i % 6 : -1]));
+    const held = await record(8, [[3, 5], [6, -1]]);
+    return {
+      LOUDEST,
+      hum: [[0, 0.1], [0.4, 0.5], [2, 2.5], [5, 6]].map(([a, b]) => peak(hum, a, b)),
+      crossing: peak(crossing, 0, 8),
+      held: [[2.9, 3], [3, 3.1], [5, 6], [6, 6.1], [7.5, 8]].map(([a, b]) => peak(held, a, b)),
+      steps: [hum, crossing, held].map(largestStep),
+    };
+  });
+  const [start, half, two, settled] = heard.hum;
+  expect(start).toBeLessThan(settled * 0.2);
+  expect(half).toBeLessThan(settled * 0.7);
+  expect(two).toBeGreaterThan(settled * 0.9);
+  const [before, justAfter, swollen, released, gone] = heard.held;
+  expect(swollen).toBeGreaterThan(before * 1.3);
+  expect(justAfter).toBeLessThan(before + (swollen - before) * 0.4);
+  expect(released).toBeGreaterThan(swollen * 0.8);
+  expect(gone).toBeLessThan(before * 1.1);
+  expect(heard.crossing).toBeLessThanOrEqual(heard.LOUDEST);
+  // A 440 Hz tone at these levels moves less than this between samples. A click would move far more.
+  for (const step of heard.steps) expect(step).toBeLessThan(0.004);
+});
+
+test('sound: turning it on starts nothing but the hum', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.started = [];
+    for (const name of ['AudioBufferSourceNode', 'OscillatorNode']) {
+      const real = window[name].prototype.start;
+      window[name].prototype.start = function start(...args) { window.started.push(name); return real.apply(this, args); };
+    }
+  });
+  await ready(page);
+  await page.locator('#sound').click();
+  await expect(page.locator('#sound')).toHaveText('mute');
+  const started = await page.evaluate(() => window.started.length);
+  expect(await page.evaluate(() => window.started.includes('AudioBufferSourceNode'))).toBe(false);
+  await page.locator('[data-wire="1"]').hover();
+  await page.locator('[data-wire="3"]').hover();
+  expect(await page.evaluate(() => window.started.length)).toBe(started);
 });
 
 test('the chip stops moving when paused, still lights up, and starts again', async ({ page }) => {
@@ -414,7 +550,8 @@ test.describe('without JavaScript', () => {
     await expect(emails).toHaveCount(2);
     for (const email of await emails.all()) expect(await email.getAttribute('href')).toBe(`mailto:${await email.innerText()}`);
     await expect(page.locator('.row li')).toHaveText(ROWS);
-    await expect(page.locator('[data-item="keyboard"] li')).toHaveCount(8);
+    await expect(page.locator('[data-item="keyboard"] li')).toHaveCount(4);
+    await expect(page.locator('[data-item="keyboard"] .also-inside')).toBeVisible();
     await expect(page.locator('[data-item="keyboard"]')).toBeVisible();
     await expect(page.locator('button:visible')).toHaveCount(0);
     await expect(page.locator('input:visible')).toHaveCount(0);
@@ -424,15 +561,30 @@ test.describe('without JavaScript', () => {
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
   test('traces go dark again after a tap', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page);
     await page.locator('#chip').scrollIntoViewIfNeeded();
-    const picture = () => page.locator('#chip-canvas').evaluate((c) => c.toDataURL());
-    const before = await picture();
     const box = await page.locator('#chip').boundingBox();
-    await page.touchscreen.tap(box.x + box.width + 20, box.y + 100);
-    await page.waitForTimeout(150);
-    expect(await picture()).toBe(before);
+    const at = { x: box.x + box.width + 12, y: box.y + 100 };
+    /** Traces lit near the tap. Bursts pass through too, but they don't stay. */
+    const lit = () => page.locator('#chip-canvas').evaluate((canvas, { x, y }) => {
+      const outer = canvas.getBoundingClientRect();
+      const ratio = canvas.width / canvas.clientWidth;
+      const { data } = canvas.getContext('2d').getImageData((x - outer.left - 8) * ratio, (y - outer.top - 60) * ratio, 26 * ratio, 120 * ratio);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] > 235 && data[i + 1] > 205) count++;
+      return count;
+    }, at);
+    await page.locator('#intro').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: at.x, clientY: at.y });
+    await expect.poll(lit).toBeGreaterThan(20);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(lit).toBe(0);
+  });
+
+  test('cursors are left alone', async ({ page }) => {
+    await ready(page);
+    for (const [selector, cursor] of [['html', 'auto'], ['#sound', 'pointer'], ['.point', 'grab'], ['#bench-canvas', 'grab'], ['.lead', 'auto']]) {
+      await expect(page.locator(selector).first()).toHaveCSS('cursor', cursor);
+    }
   });
 });
 
@@ -441,6 +593,8 @@ base('an unknown address gets the 404 page', async ({ page }) => {
   expect(response.status()).toBe(404);
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(33, 24, 29)');
   expect(await page.evaluate(async () => (await document.fonts.load("21px 'Familjen Grotesk'")).length)).toBe(1);
-  await page.getByRole('link', { name: 'go to the home page' }).click();
+  const link = page.getByRole('link', { name: 'go to the home page' });
+  expect(await link.evaluate((element) => getComputedStyle(element).cursor)).toContain('/img/cursors/probe-link.png');
+  await link.click();
   await expect(page).toHaveTitle('Sidd Ammanur');
 });

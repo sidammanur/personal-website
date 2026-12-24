@@ -1,6 +1,6 @@
 /**
  * The six things that come apart. Lengths are in each model's own units.
- * The words next to each one are in index.html. Its part names have to match the names here.
+ * The words next to each one are in index.html. Its part names have to match the names here, and the drawing's labels turn gold for the ones it lists as mods.
  */
 import { seededRandom } from '../chip/layout.js';
 import { circle, clip, extrude, moved, roundedBox, smooth } from './geometry.js';
@@ -63,8 +63,8 @@ function keyboard() {
     yaw: -0.5,
     parts: [
       { name: 'case', lift: 0, solids: [extrude(roundedBox(17, 6.2, 0.5), 0, 0.95, PLUM), extrude(roundedBox(16.3, 5.4, 0.2), 0.95, 0.01, '#4E3042')] },
-      { name: 'tape', lift: 1.2, solids: tape },
-      { name: 'pcb', lift: 2.3, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.03, 0.12, MOSS)] },
+      { name: 'tape mod', lift: 1.2, solids: tape },
+      { name: 'circuit board', lift: 2.3, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.03, 0.12, MOSS)] },
       { name: 'foam', lift: 3.4, solids: [extrude(roundedBox(16, 5.1, 0.1, 1), 1.15, 0.13, COAL)] },
       { name: 'plate', lift: 4.5, solids: [extrude(roundedBox(16.1, 5.2, 0.1, 1), 1.28, 0.1, GOLD)] },
       { name: 'stabilizers', lift: 5.4, solids: stabilizers },
@@ -101,18 +101,11 @@ function mouse() {
       { name: 'bottom shell', lift: 0.9, solids: [extrude(outline, 0.06, 0.4, COAL), extrude(outline, 0.46, 0.01, '#332C2F', 0.93, 0.93)] },
       { name: 'battery', lift: 1.9, solids: [boxAt(-1.5, 0, 1.5, 1.1, 0.15, 0.5, 0.28, GOLD)] },
       { name: 'board', lift: 3.4, solids: [boxAt(0.3, 0, 4.3, 1.9, 0.2, 0.8, 0.09, MOSS), boxAt(0.2, 0, 0.7, 0.7, 0.05, 0.89, 0.18, COAL)] },
-      {
-        name: 'switches and wheel',
-        lift: 4.7,
-        solids: [
-          boxAt(1.9, -0.72, 0.75, 0.42, 0.04, 0.9, 0.35, BRICK),
-          boxAt(1.7, 0, 0.95, 0.24, 0.12, 0.9, 0.75, STEEL),
-          boxAt(1.9, 0.72, 0.75, 0.42, 0.04, 0.9, 0.35, BRICK),
-        ],
-      },
+      { name: 'scroll wheel', lift: 4.3, solids: [boxAt(1.7, 0, 0.95, 0.24, 0.12, 0.9, 0.75, STEEL)] },
+      { name: 'switches', lift: 5.1, solids: [-0.72, 0.72].map((y) => boxAt(1.9, y, 0.75, 0.42, 0.04, 0.9, 0.35, BRICK)) },
       { name: 'grips', lift: 6.1, besideNext: true, solids: [grip(-1), grip(1)] },
       {
-        name: 'shell and buttons',
+        name: 'shell',
         lift: 8,
         solids: [
           ...dome(back, PLUM, 6),
@@ -176,7 +169,7 @@ function guitar() {
     parts: [
       { name: 'body', lift: 0, solids: [extrude(smooth(GUITAR_BODY), 0, 0.89, BRICK), boxAt(-7, -1.75, 1.4, 0.9, 0.1, 0.89, 0.01, '#332C2F')] },
       {
-        name: 'preamp',
+        name: 'hidden preamp',
         lift: 1.2,
         labelLeft: true,
         solids: /** @type {Solid[]} */ ([
@@ -314,7 +307,7 @@ function pencil() {
     alongX: true,
     parts: [
       { name: 'tip', lift: -6.2, solids: [extrude(circle(0.1, 12), -0.9, 0.9, COAL), extrude(circle(0.66), 0, 1.7, STEEL, 0.3, 1)] },
-      { name: 'spring', lift: -5.4, insideNext: true, solids: [{ ...extrude(circle(0.5, 20), 1.75, 1.5, STEEL), turns: 6 }] },
+      { name: 'push-point nib', lift: -5.4, insideNext: true, solids: [{ ...extrude(circle(0.5, 20), 1.75, 1.5, STEEL), turns: 6 }] },
       { name: 'grip', lift: -3.7, solids: Array.from({ length: 9 }, (_, i) => knurl(i)) },
       { name: 'lead tube', lift: -0.9, insideNext: true, solids: [extrude(circle(0.3), 4.6, 3.6, CREAM), extrude(circle(0.42), 8.2, 0.4, BRICK)] },
       { name: 'barrel', lift: 1.7, solids: [extrude(circle(0.78), 4.6, 5.2, PLUM)] },

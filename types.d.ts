@@ -66,3 +66,4 @@ interface ModelTag {
   part: number; name: string; left: number; top: number; right: number; bottom: number;
   leftY: number; rightY: number; labelLeft: boolean;
 }
+interface PlacedLabel { part: number; from: XY; to: XY; x: number; y: number; align: 'left' | 'right' | 'centre' }

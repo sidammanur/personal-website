@@ -31,6 +31,7 @@
   <link rel="preload" href="fonts/familjen-grotesk-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/cursors.css">
   <script src="js/has-js.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
@@ -88,7 +89,7 @@
           <a class="chip-block" href="#cs-club" aria-label="cs club, under leadership"></a>
           <a class="chip-block" href="#honor-society" aria-label="honor society, under leadership"></a>
         </div>
-        <p class="chip-caption"><span>six wires, tuned like a guitar</span><span class="chip-buttons"><button type="button" id="motion">pause motion</button><button type="button" id="sound">turn sound on</button></span></p>
+        <p class="chip-caption"><span>six wires, each with its own low note</span><span class="chip-buttons"><button type="button" id="motion">pause motion</button><button type="button" id="sound">turn sound on</button></span></p>
       </div>
     </div>
   </header>
@@ -130,60 +131,42 @@
         </div>
         <div class="bench">
           <div class="bench-view needs-js">
-            <div class="stage" id="stage"><canvas id="bench-canvas" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-label="turn the keyboard"></canvas></div>
+            <div class="stage" id="stage"><canvas id="bench-canvas" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-label="turn the keyboard"></canvas><div class="labels" id="labels"></div></div>
             <div class="apart"><label for="apart">take it apart</label><input id="apart" type="range" min="0" max="100" value="100"></div>
           </div>
           <div class="bench-text" id="bench-text">
           <div data-item="keyboard">
-            <p class="blurb">every layer changes how it sounds and feels, so every layer is fair game.</p>
-            <ul class="parts">
-              <li><b>case</b>: weight and material affect how hollow it sounds</li>
-              <li><b>tape</b>: tape mod on the back of the pcb, for a deeper sound</li>
-              <li><b>pcb</b>: hot-swap sockets save a lot of soldering</li>
-              <li><b>foam</b>: a sheet between the pcb and the plate</li>
-              <li><b>plate</b>: brass is stiff, plastic has some give</li>
-              <li><b>stabilizers</b>: trimmed, so the long keys don't rattle</li>
-              <li><b>switches</b>: swapped and lubed</li>
-              <li><b>keycaps</b>: the part everyone notices</li>
+            <p class="blurb">i rebuilt this one to sound deeper and feel smoother.</p>
+            <ul class="parts mods-done">
+              <li><b>tape mod</b>: layers of tape on the back of the circuit board. it cuts the high, clacky part of the sound, so each key lands deeper.</li>
+              <li><b>foam</b>: a sheet between the circuit board and the plate. it fills the empty space that makes a keyboard sound hollow.</li>
+              <li><b>switches</b>: swapped the stock ones and lubed the new ones, so they slide instead of scratch.</li>
+              <li><b>stabilizers</b>: clipped the extra feet off the part under each long key, so the space bar lands flat instead of mushy.</li>
             </ul>
+            <p class="also-inside">also inside: case, circuit board, plate, keycaps</p>
           </div>
           <div data-item="mouse" hidden>
-            <p class="blurb">less weight, quieter clicks, smoother glide. it all adds up over a few hours.</p>
-            <ul class="parts">
-              <li><b>skates</b>: swap these first</li>
-              <li><b>bottom shell</b>: where the extra weight hides</li>
-              <li><b>battery</b>: a smaller cell makes a lighter mouse</li>
-              <li><b>board</b>: sensor in the middle, solder everywhere else</li>
-              <li><b>switches and wheel</b>: swapped the switches inside</li>
-              <li><b>grips</b>: ergonomic, on both sides</li>
-              <li><b>shell and buttons</b>: 3d printed</li>
+            <p class="blurb">new switches in a shell i 3d printed.</p>
+            <ul class="parts mods-done">
+              <li><b>switches</b>: replaced the tiny switches under the buttons. they decide how every click feels.</li>
+              <li><b>shell</b>: 3d printed, in place of the stock case.</li>
+              <li><b>grips</b>: shaped pads on both sides, so it fits my hand.</li>
             </ul>
+            <p class="also-inside">also inside: skates, bottom shell, battery, board, scroll wheel</p>
           </div>
           <div data-item="guitar" hidden>
-            <p class="blurb">fingerstyle, slap and tap. small setup changes matter more than you would think.</p>
-            <ul class="parts">
-              <li><b>body</b>: most of the weight and most of the look</li>
-              <li><b>preamp</b>: a preamp circuit i hid inside the control cavity</li>
-              <li><b>pots and wiring</b>: tone lives in the soldering</li>
-              <li><b>pickguard</b>: an easy way to change the look</li>
-              <li><b>pickups</b>: the biggest change to the sound</li>
-              <li><b>bridge</b>: action and intonation</li>
-              <li><b>neck and frets</b>: the truss rod adjusts how much the neck bows</li>
-              <li><b>tuners and strings</b>: strings are a cheap upgrade</li>
+            <p class="blurb">there's a circuit hidden inside this one.</p>
+            <ul class="parts mods-done">
+              <li><b>hidden preamp</b>: a small preamp inside the control cavity. it boosts and shapes the signal before it leaves the guitar, and you can't see it from the outside.</li>
             </ul>
+            <p class="also-inside">also inside: body, pots and wiring, pickguard, pickups, bridge, neck and frets, tuners and strings</p>
           </div>
           <div data-item="bass" hidden>
-            <p class="blurb">one big humbucker and an active preamp. when it goes quiet, check the battery first.</p>
-            <ul class="parts">
-              <li><b>body</b>: big and heavy</li>
-              <li><b>battery</b>: nine volts for the preamp</li>
-              <li><b>preamp</b>: bass, mids and treble before the amp</li>
-              <li><b>pickup</b>: eight fat poles near the bridge</li>
-              <li><b>push-pull knob</b>: pull it up to switch the pickup between series and parallel</li>
-              <li><b>bridge</b>: string height and spacing</li>
-              <li><b>neck and frets</b>: low action makes slapping easier</li>
-              <li><b>tuners and strings</b>: four strings, plenty to do</li>
+            <p class="blurb">one knob, two different basses.</p>
+            <ul class="parts mods-done">
+              <li><b>push-pull knob</b>: pull it up and the pickup's two coils switch from series to parallel. series is louder and thicker. parallel is cleaner and brighter.</li>
             </ul>
+            <p class="also-inside">also inside: body, battery, preamp, pickup, bridge, neck and frets, tuners and strings</p>
           </div>
           <div data-item="minecraft" hidden>
             <p class="blurb">i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.</p>
@@ -195,16 +178,11 @@
             </ul>
           </div>
           <div data-item="mechanical pencil" hidden>
-            <p class="blurb">small enough to take apart at a desk.</p>
-            <ul class="parts">
-              <li><b>tip</b>: balance starts here</li>
-              <li><b>spring</b>: push-point nib-knock mod. press down hard and the tip sinks in and bounces back</li>
-              <li><b>grip</b>: knurling keeps it from slipping</li>
-              <li><b>lead tube</b>: holds the spare leads</li>
-              <li><b>barrel</b>: length and color</li>
-              <li><b>clip</b>: easy to take off</li>
-              <li><b>cap</b>: the click</li>
+            <p class="blurb">it gives when you press too hard.</p>
+            <ul class="parts mods-done">
+              <li><b>push-point nib</b>: i put a spring behind the tip. press down hard and the tip sinks in, then bounces back.</li>
             </ul>
+            <p class="also-inside">also inside: tip, grip, lead tube, barrel, clip, cap</p>
           </div>
           </div>
           <div class="versions" id="versions" hidden>

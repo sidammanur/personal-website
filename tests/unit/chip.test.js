@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GRID, layoutChip } from '../../site/js/chip/layout.js';
 import { createBursts, MAX_PULSES } from '../../site/js/chip/bursts.js';
-import { STRINGS, pluckedString } from '../../site/js/chip/sound.js';
+import { glow } from '../../site/js/chip/glow.js';
+import { LOUDEST, TONES } from '../../site/js/chip/sound.js';
 
 /** The intro at 1440 x 900, with the bullets starting at `rows`. */
 const scene = (rows = [366, 399, 505, 579, 638, 671], extra = {}) => ({
@@ -91,25 +92,28 @@ test('bursts stay out from behind the text, and under the limit', () => {
   assert.ok(most > 4 && most <= MAX_PULSES, `${most} pulses`);
 });
 
-test('each string sounds within 1% of its note', () => {
-  let seed = 3;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (const rate of [44100, 48000]) {
-    for (const frequency of STRINGS) {
-      const samples = pluckedString(rate, frequency, 1, random);
-      const expected = rate / frequency;
-      const score = (lag) => { let sum = 0; for (let i = 8000; i < 20000; i++) sum += samples[i] * samples[i + lag]; return sum; };
-      let best = 0;
-      for (let lag = Math.floor(expected * 0.8); lag < expected * 1.2; lag++) if (!best || score(lag) > score(best)) best = lag;
-      // Fit a parabola through the peak to get between samples.
-      const [a, b, c] = [score(best - 1), score(best), score(best + 1)];
-      const period = best + (a - c) / (2 * (a - 2 * b + c));
-      assert.ok(Math.abs(period / expected - 1) < 0.01, `${frequency} Hz: ${period} against ${expected}`);
-    }
-  }
+test('each wire has its own low note, and the total stays far below the old pluck', () => {
+  assert.equal(new Set(TONES).size, 6);
+  assert.ok(Math.max(...TONES) <= 220);
+  assert.ok(LOUDEST < 0.1);
 });
 
-test('a string fades to silence instead of stopping with a click', () => {
-  const samples = pluckedString(44100, 82.41, 1.8, Math.random);
-  assert.ok(Math.abs(samples.at(-1)) < 0.001);
+test('the nearest trace lights at the pointer, and nothing does without motion', () => {
+  const { edges, traces } = layoutChip(scene());
+  const run = (pointer, still = false) => { for (let i = 0; i < 60; i++) glow(edges, pointer, still); };
+  let checked = 0;
+  for (let x = 1360; x < 1440; x += 13) {
+    for (let y = 40; y < 860; y += 37) {
+      edges.forEach((edge) => { edge.heat = 0; });
+      run({ x, y });
+      const closest = edges.reduce((a, b) => (a.near <= b.near ? a : b));
+      if (closest.near >= 90) continue;
+      checked++;
+      assert.ok(closest.heat > 0.99, `${x},${y}: ${closest.heat}`);
+      assert.equal(Math.max(...edges.map((edge) => edge.heat)), Math.max(...traces[closest.trace].edges.map((edge) => edge.heat)));
+      run({ x, y }, true);
+      assert.ok(edges.every((edge) => edge.heat === 0));
+    }
+  }
+  assert.ok(checked > 60);
 });

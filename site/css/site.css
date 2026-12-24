@@ -32,6 +32,7 @@ li { text-wrap: pretty; }
 a { color: var(--gold-400); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 a:hover { text-decoration-thickness: 2px; }
 button { font: inherit; cursor: pointer; }
+/* cursors.css replaces these with a probe where there's a mouse. */
 :focus-visible { outline: 2px solid var(--gold-400); outline-offset: 3px; }
 [hidden] { display: none !important; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -48,6 +49,7 @@ html:not(.js) .needs-js { display: none; }
   white-space: nowrap;
 }
 .section-title {
+  width: fit-content;
   font-size: var(--size-heading);
   font-weight: 600;
   line-height: 1;
@@ -80,14 +82,15 @@ html:not(.js) .needs-js { display: none; }
 }
 /* 440px, plus the gap and the chip's 300px, just fits a 900px window side by side. */
 .intro-text { flex: 1 1 440px; min-width: 0; max-width: 700px; }
-.name { font-size: var(--size-name); font-weight: 600; line-height: 0.95; letter-spacing: -0.045em; }
+.name { width: fit-content; font-size: var(--size-name); font-weight: 600; line-height: 0.95; letter-spacing: -0.045em; }
 .lead { max-width: 30em; margin-top: 20px; font-size: var(--size-intro); line-height: 1.4; text-wrap: pretty; }
 .intro-text .links { gap: 0 24px; margin-top: 10px; }
 
 .rows { display: flex; flex-direction: column; gap: 22px; margin-top: 26px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .row h2 { flex: 0 0 100px; color: var(--taupe-400); font-size: var(--size-body); font-weight: 400; }
-.row ul { display: flex; flex: 1 1 280px; flex-direction: column; gap: 7px; }
+/* Each bullet is only as wide as its words, so the pointer beside them is still over the traces. */
+.row ul { display: flex; flex: 1 1 280px; flex-direction: column; align-items: flex-start; gap: 7px; }
 .row li.flash { animation: flash 1.4s ease-out; }
 @keyframes flash { from { color: var(--gold-200); } 40% { color: var(--gold-200); } }
 
@@ -251,7 +254,36 @@ html:not(.js) .needs-js { display: none; }
 .blurb { margin-bottom: 14px; font-size: var(--size-blurb); line-height: 1.4; text-wrap: pretty; }
 .parts li { padding: 9px 0; border-top: 1px solid var(--moss-700); color: var(--moss-300); }
 .parts b { color: var(--cream-100); font-weight: 600; }
+.parts button { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; line-height: inherit; }
+/* Gold marks the modded parts, here and on the drawing. */
+.mods-done b { color: var(--gold-400); }
 .parts li.lit, .parts li.lit b { color: var(--gold-200); }
+.also-inside { padding: 9px 0; border-top: 1px solid var(--moss-700); color: var(--moss-300); }
+/* The drawing already names every part. */
+.has-labels .also-inside { display: none; }
+
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.labels svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--moss-400); }
+.labels > :not(svg) {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cream-100);
+  font-size: var(--size-small);
+  font-weight: 500;
+  line-height: 24px;
+  white-space: nowrap;
+  /* Turned some ways, a name lands on a part. An outline keeps it readable. */
+  text-shadow: 0 0 2px var(--moss-900), 0 0 2px var(--moss-900), 0 0 3px var(--moss-900), 0 0 4px var(--moss-900);
+  transform: translateY(-50%);
+}
+.labels > [data-align='right'] { transform: translate(-100%, -50%); }
+.labels > [data-align='centre'] { transform: translate(-50%, -50%); }
+.labels button { pointer-events: auto; }
+.labels .modded { color: var(--gold-400); }
+.labels .lit { color: var(--gold-200); }
+.labels .dimmed { opacity: 0.4; }
 
 /* Minecraft versions, each a small cube. The cube's color becomes the color of the ocean's edge lines. */
 .versions { flex: 1 0 100%; }

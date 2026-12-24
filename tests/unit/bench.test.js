@@ -48,12 +48,16 @@ test('stabilizers sit under the long keys only', () => {
   assert.equal(MODELS.keyboard.parts.find((p) => p.name === 'stabilizers').solids.length, long * 3);
 });
 
-test('the lists on the page name the same parts as the models, in the same order', () => {
+test('every part of a model is named on the page once, as a mod or as something else inside', () => {
   const html = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8');
-  const lists = [...html.matchAll(/data-item="([^"]+)"[\s\S]*?<\/ul>/g)];
-  assert.deepEqual(lists.map((m) => m[1]), Object.keys(MODELS));
-  for (const [block, name] of lists) {
-    assert.deepEqual([...block.matchAll(/<li><b>([^<]+)<\/b>/g)].map((m) => m[1]), MODELS[name].parts.map((p) => p.name));
+  const items = html.split('data-item="').slice(1).map((text) => text.split('class="versions"')[0]);
+  assert.deepEqual(items.map((text) => text.split('"')[0]), Object.keys(MODELS));
+  for (const text of items) {
+    const name = text.split('"')[0];
+    const listed = [...text.matchAll(/<li><b>([^<]+)<\/b>/g)].map((m) => m[1]);
+    const others = text.match(/also inside: ([^<]+)</)?.[1].split(', ') ?? [];
+    assert.ok(listed.length > 0, name);
+    assert.deepEqual([...listed, ...others].sort(), MODELS[name].parts.map((p) => p.name).sort(), name);
   }
 });
 
@@ -83,7 +87,7 @@ test('the lead tube is always painted before the barrel it slides into', () => {
 });
 
 test("the guitar's cavity cover is off before the preamp board moves", () => {
-  const part = MODELS.guitar.parts.find((p) => p.name === 'preamp');
+  const part = MODELS.guitar.parts.find((p) => p.name === 'hidden preamp');
   const [board] = part.solids;
   const cover = part.solids.at(-1);
   assert.equal(liftOf(part, board, 0.45), 0);

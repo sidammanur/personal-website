@@ -1,6 +1,7 @@
 /** The mod bench on the page: tabs, slider, turning and highlighting. */
 import { byId, prepareCanvas } from '../canvas.js';
 import { drawModel } from './draw.js';
+import { createLabels, hasRoom, linkToPart } from './labels.js';
 import { MODELS } from './models.js';
 
 /** The ocean's edge lines, until a version is picked. */
@@ -27,6 +28,7 @@ function contains(points, x, y) {
 export function startBench(reducedMotion) {
   const stage = /** @type {HTMLElement} */ (byId('stage'));
   const canvas = /** @type {HTMLCanvasElement} */ (byId('bench-canvas'));
+  const bench = /** @type {HTMLElement} */ (stage.closest('.bench'));
   const slider = /** @type {HTMLInputElement} */ (byId('apart'));
   const tabs = /** @type {HTMLButtonElement[]} */ ([...byId('tabs').children]);
   const texts = /** @type {HTMLElement[]} */ ([...byId('bench-text').children]);
@@ -44,7 +46,7 @@ export function startBench(reducedMotion) {
   let openingSince = -1;
   let frame = 0;
   /** @type {ReturnType<typeof drawModel>} */
-  let drawn = { faces: [], lights: [] };
+  let drawn = { faces: [], lights: [], tags: [] };
   /** @type {{ x: number, y: number } | null} */
   let pointer = null;
   let lightLevel = 1;
@@ -53,6 +55,10 @@ export function startBench(reducedMotion) {
   let drag = null;
 
   const model = () => MODELS[names[current]];
+  const labels = createLabels(byId('labels'), highlight);
+  /** Each list's lines, with the part each one is about. The order can differ from the model's. */
+  const lists = texts.map((text, i) => [...text.querySelectorAll('li')].map((item) => (
+    { item, part: MODELS[names[i]].parts.findIndex(({ name }) => name === item.querySelector('b')?.textContent) })));
 
   function render(now) {
     frame = 0;
@@ -68,6 +74,7 @@ export function startBench(reducedMotion) {
     const width = stage.clientWidth;
     const height = stage.clientHeight;
     drawn = drawModel(prepareCanvas(canvas, width, height), { model: model(), yaw, apart, highlighted, width, height, edgeColor, lightLevel });
+    labels.place(model(), drawn.tags, { width, height, turnedAround: Math.cos(yaw) < 0, apart, highlighted });
   }
   /** Fade the lights out as the pointer gets close, and back once it leaves. */
   function dimLights() {
@@ -105,8 +112,13 @@ export function startBench(reducedMotion) {
   function highlight(part) {
     if (part === highlighted) return;
     highlighted = part;
-    [...texts[current].querySelectorAll('li')].forEach((item, i) => item.classList.toggle('lit', i === part));
+    for (const line of lists[current]) line.item.classList.toggle('lit', line.part === part);
     wake();
+  }
+
+  function showLabels() {
+    const listed = new Set(lists[current].map(({ part }) => model().parts[part].name));
+    labels.show(model().parts.map(({ name }) => name), listed, Boolean(texts[current].querySelector('.mods-done')));
   }
 
   function choose(index) {
@@ -115,6 +127,7 @@ export function startBench(reducedMotion) {
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
     texts.forEach((text, i) => { text.hidden = i !== index; });
     stage.classList.toggle('stage-flat', Boolean(model().alongX));
+    showLabels();
     versions.hidden = names[index] !== 'minecraft';
     canvas.setAttribute('aria-label', names[index] === 'minecraft' ? 'turn the column of ocean' : `turn the ${names[index]}`);
     setYaw(model().yaw);
@@ -122,10 +135,14 @@ export function startBench(reducedMotion) {
   }
 
   tabs.forEach((tab, i) => tab.addEventListener('click', () => choose(i)));
-  texts.forEach((text) => text.querySelectorAll('li').forEach((item, i) => {
-    item.addEventListener('pointerenter', () => highlight(i));
-    item.addEventListener('pointerleave', () => highlight(-1));
-  }));
+  lists.flat().forEach(({ item, part }) => {
+    // The name becomes a button, so the keyboard can reach it. Without JavaScript it would do nothing.
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(...(item.querySelector('b')?.childNodes ?? []));
+    item.querySelector('b')?.replaceChildren(button);
+    linkToPart(item, part, highlight);
+  });
   versionButtons.forEach((button) => button.addEventListener('click', () => {
     versionButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
     versionNote.textContent = button.dataset.note ?? '';
@@ -171,11 +188,15 @@ export function startBench(reducedMotion) {
   }, { threshold: 0.15 });
   firstLook.observe(stage);
 
+  showLabels();
   slider.value = String(apart * 100);
   setYaw(yaw);
   return {
     element: stage,
-    layout() { if (visible) { cancelAnimationFrame(frame); render(performance.now()); } },
+    layout() {
+      bench.classList.toggle('has-labels', hasRoom(stage.clientWidth));
+      if (visible) { cancelAnimationFrame(frame); render(performance.now()); }
+    },
     /** @param {boolean} now */
     setVisible(now) {
       visible = now;

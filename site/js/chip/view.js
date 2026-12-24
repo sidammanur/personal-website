@@ -2,12 +2,11 @@
 import { boxWithin, byId, prepareCanvas } from '../canvas.js';
 import { createBursts } from './bursts.js';
 import { drawChip } from './draw.js';
+import { glow } from './glow.js';
 import { layoutChip } from './layout.js';
 import { createSound } from './sound.js';
 
 const FRAME_MS = 14;
-const GLOW_RADIUS = 180;
-const TRACE_RADIUS = 11;
 const NOWHERE = -999;
 
 /** Where the first line of a bullet really ends. @param {Element} item @param {Element} root */
@@ -48,7 +47,7 @@ export function startChip(reducedMotion) {
   let pointer = { x: NOWHERE, y: NOWHERE };
   let overChip = false;
 
-  /** Paused looks and acts just like reduced motion: pointing at things still lights them. */
+  /** Paused looks and acts just like reduced motion: the wires and blocks still light, but the traces rest. */
   const resting = () => paused || reducedMotion.matches;
 
   function measure() {
@@ -65,20 +64,6 @@ export function startChip(reducedMotion) {
     bursts = createBursts(layout, Math.random);
   }
 
-  /** Light traces near the pointer, and the closest one from end to end. */
-  function glow(still) {
-    let nearest = TRACE_RADIUS;
-    let chosen = -1;
-    for (const edge of layout.edges) {
-      edge.near = Math.hypot(edge.midX - pointer.x, edge.midY - pointer.y);
-      if (edge.near < nearest) { nearest = edge.near; chosen = edge.trace; }
-    }
-    for (const edge of layout.edges) {
-      const target = edge.trace === chosen ? 1 : edge.near < GLOW_RADIUS ? (1 - edge.near / GLOW_RADIUS) ** 1.3 : 0;
-      edge.heat = still ? target : edge.heat + (target - edge.heat) * (target > edge.heat ? 0.3 : 0.06);
-    }
-  }
-
   function warm(parts, still) {
     parts.forEach((part, i) => {
       const target = i === active ? 1 : 0;
@@ -88,7 +73,7 @@ export function startChip(reducedMotion) {
 
   function render(now) {
     const still = resting();
-    glow(still);
+    glow(layout.edges, pointer, still);
     if (!still) bursts.step(now);
     for (const jump of layout.jumps) jump.heat = still ? 0 : jump.heat * 0.93;
     warm(layout.wires, still);
@@ -115,10 +100,8 @@ export function startChip(reducedMotion) {
   function light(index) {
     if (index === active) return;
     active = index;
-    if (index >= 0) {
-      if (layout.wires[index]) layout.wires[index].swing = 1;
-      sound.pluck(index);
-    }
+    if (layout.wires[index]) layout.wires[index].swing = 1;
+    sound.point(index);
     wake();
   }
 
@@ -188,7 +171,6 @@ export function startChip(reducedMotion) {
     // The label already says what a press will do, so aria-pressed would contradict it.
     soundButton.classList.toggle('sound-on', on);
     soundButton.textContent = on ? 'mute' : 'turn sound on';
-    if (on) sound.pluck(0);
   });
 
   return {
