@@ -8,9 +8,9 @@ It's plain HTML, CSS and JavaScript, and there's no build step. Everything in `s
 
 ## The parts you can play with
 
-**The chip.** The traces are routed on a 20px grid, and no two of them share a grid point. Six wires run from my bullets to blocks on the chip. If you turn the sound on, each wire plays one string of a guitar in standard tuning.
+**The chip.** The traces are routed on a 20px grid, and no two of them share a grid point. On a wide screen, six wires run from my bullets to blocks on the chip. If you turn the sound on, each wire plays one string of a guitar in standard tuning.
 
-**The frame field.** Every spot has four directions, a quarter turn apart. The numbered points are where the grid can't line up: three heavy lines meet at a 3, and five at a 5. Bending energy adds up how fast the directions turn across the plane. It works out to a sum over pairs of points, so a 3 and a 5 attract, and two of the same kind repel. "optimize it" runs gradient descent on that sum, with a minimum distance so the points don't cancel out.
+**The frame field.** Every spot has four directions, a quarter turn apart. The numbered points are where the grid can't line up: three heavy lines meet at a 3, and five at a 5. Bending energy adds up the square of how fast the directions turn across the plane, leaving out a small disc around each point. It works out to a sum over pairs of points, so a 3 and a 5 attract, and two of the same kind repel. "optimize it" runs gradient descent on that sum, with a minimum distance so the points don't cancel out. It settles in a nearby low spot, which isn't always the lowest one.
 
 **Things I mod.** Six objects that come apart. Each one is a stack of extruded outlines, sorted from far to near and drawn on a 2D canvas.
 
