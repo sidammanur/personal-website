@@ -1,6 +1,5 @@
 /**
  * The six things that come apart. Lengths are in each model's own units.
- * `lift` is how far a part moves when the model is fully apart.
  * The words next to each one are in index.html. Its part names have to match the names here.
  */
 import { circle, clip, extrude, moved, roundedBox, smooth } from './geometry.js';
@@ -13,8 +12,6 @@ const WOOD = '#A8693F';
 const COAL = '#4A4245';
 const BRICK = '#B4503A';
 const STEEL = '#A9A6A1';
-
-/** @typedef {import('./geometry.js').Solid} Solid @typedef {import('./geometry.js').Model} Model @typedef {import('./geometry.js').XY} XY */
 
 /** A box or disc with its middle at x, y. */
 const boxAt = (x, y, width, height, radius, z, rise, color, steps = 4) => extrude(moved(roundedBox(width, height, radius, steps), x, y), z, rise, color);
@@ -32,7 +29,6 @@ export const KEYBOARD_ROWS = [
   [1.25, 1.25, 1.25, 6.25, ...repeat(6)],
 ];
 
-/** @returns {Model} */
 function keyboard() {
   /** @type {Solid[]} */
   const keycaps = [];
@@ -65,7 +61,6 @@ function keyboard() {
 
 /* ---- mouse ---- */
 
-/** @returns {Model} */
 function mouse() {
   const outline = smooth([
     [-3.1, 0], [-2.75, -1.35], [-1.4, -1.75], [0.3, -1.45], [1.9, -1.45], [2.9, -1.05],
@@ -114,13 +109,12 @@ const GUITAR_BODY = [
   [-2.75, 0], [-2.55, 0.85], [-1, 1.8], [-1.3, 2.5], [-3, 2.5], [-4.3, 1.9], [-5.4, 2.15], [-6.9, 2.8], [-8.35, 2.1],
 ];
 
-/** @param {number} count @param {number} spacing @param {number} from @param {number} to */
 const strings = (count, spacing, from, to) => Array.from({ length: count }, (_, i) => {
   const y = (i - (count - 1) / 2) * spacing;
   return extrude([[from, y - 0.02], [to, y * 0.8 - 0.02], [to, y * 0.8 + 0.02], [from, y + 0.02]], 1.5, 0.03, CREAM);
 });
 
-/** Neck, fretboard, frets and headstock. @param {number} length @param {number} halfWidth */
+/** Neck, fretboard, frets and headstock. */
 function neck(length, halfWidth) {
   const w = halfWidth;
   const nut = -2.9 + length;
@@ -140,7 +134,6 @@ function neck(length, halfWidth) {
   return solids;
 }
 
-/** @param {number} count @param {number} neckLength @param {number} halfWidth */
 const tuners = (count, neckLength, halfWidth) => Array.from({ length: count }, (_, i) => {
   const x = -2.4 + neckLength + Math.floor(i / 2) * (count > 4 ? 0.7 : 1.05) + 0.2;
   const side = i % 2 ? 1 : -1;
@@ -150,7 +143,6 @@ const tuners = (count, neckLength, halfWidth) => Array.from({ length: count }, (
   ];
 }).flat();
 
-/** @returns {Model} */
 function guitar() {
   const pickguard = smooth([
     [-7.6, 0.9], [-6.9, 2.3], [-5.4, 1.65], [-4.2, 1.45], [-2.4, 2], [-2.1, 1.5], [-2.9, 0.7], [-3, -1], [-3.4, -1.3], [-6, -0.9],
@@ -180,7 +172,6 @@ function guitar() {
   };
 }
 
-/** @returns {Model} */
 function bass() {
   // The guitar's outline, slanted and a little narrower.
   const body = GUITAR_BODY.map(([x, y]) => /** @type {XY} */ ([x + y * 0.175, y * 0.95]));
@@ -217,7 +208,6 @@ function bass() {
 /** Random shades for the pixels on a cube: 5 x 5 on each of 6 sides. */
 export const PIXELS = 5;
 
-/** @returns {Model} */
 function commandBlocks() {
   let state = 5;
   const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
@@ -239,7 +229,6 @@ function commandBlocks() {
 
 /* ---- mechanical pencil ---- */
 
-/** @returns {Model} */
 function pencil() {
   const knurl = (i) => (i % 2
     ? extrude(circle(0.8), 1.7 + i * 0.32, 0.32, '#C79B4B', 0.93, 1)

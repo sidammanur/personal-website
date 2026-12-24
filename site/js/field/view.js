@@ -29,7 +29,7 @@ export function startField(reducedMotion) {
   let frame = 0;
   /** @type {ReturnType<typeof createOptimizer> | null} */
   let run = null;
-  /** @type {import('./solve.js').Area} */
+  /** @type {FieldArea} */
   let area = { width: 0, height: 0, minDistance: 150, text: null };
 
   function measure() {
@@ -124,7 +124,6 @@ export function startField(reducedMotion) {
     setPixels(inPixels().map((p) => clampPoint(p, area)));
   }
 
-  /** @param {number} index @param {number} x @param {number} y */
   function movePoint(index, x, y) {
     run = null;
     solved = false;

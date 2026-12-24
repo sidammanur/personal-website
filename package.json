@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080 --bind 127.0.0.1 --directory site",
-    "test": "npm run test:unit && npm run test:browser",
+    "test": "npm run check && npm run test:unit && npm run test:browser",
+    "check": "tsc -p .",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:browser": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.1"
+    "@playwright/test": "1.66.1",
+    "typescript": "7.1.2"
   }
 }

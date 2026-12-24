@@ -12,8 +12,6 @@ const DIMMED_LABEL = 0.4;
 /** Narrower than this, the list under the model does the labelling. */
 const LEAST_FOR_LABELS = 560;
 
-/** @typedef {{ part: number, name: string, left: number, top: number, right: number, bottom: number, leftY: number, rightY: number, labelLeft: boolean }} Tag */
-
 const shades = new Map();
 /** @param {string} hex @param {number} light */
 function tint(hex, light) {
@@ -37,7 +35,7 @@ function scaleToFit(model, yaw, width, height, labels) {
 
 /**
  * @param {CanvasRenderingContext2D} context
- * @param {{ model: import('./geometry.js').Model, yaw: number, apart: number, highlighted: number, width: number, height: number }} view
+ * @param {{ model: Model, yaw: number, apart: number, highlighted: number, width: number, height: number }} view
  * @returns {{ part: number, points: number[][] }[]} what was drawn, far to near, for finding what's under the pointer
  */
 export function drawModel(context, { model, yaw, apart, highlighted, width, height }) {
@@ -50,7 +48,7 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
   const originX = labels.before + (width - labels.before - labels.after) / 2 - (scale * (bounds.left + bounds.right)) / 2;
   const originY = height / 2 - (scale * (bounds.top + bounds.bottom)) / 2;
 
-  /** @type {Tag[]} */
+  /** @type {ModelTag[]} */
   const tags = model.parts.map((part, index) => ({
     part: index, name: part.name, labelLeft: Boolean(part.labelLeft), left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, leftY: 0, rightY: 0,
   }));
@@ -62,7 +60,7 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
     const tag = tags[part];
     const plainEdges = solid.pixels || solid.outline.length > 9;
     for (const face of faces) {
-      const points = face.points.map(([x, y]) => [originX + x * scale, originY + y * scale]);
+      const points = face.points.map(([x, y]) => /** @type {XY} */ ([originX + x * scale, originY + y * scale]));
       for (const [x, y] of points) {
         if (x > tag.right) { tag.right = x; tag.rightY = y; }
         if (x < tag.left) { tag.left = x; tag.leftY = y; }
@@ -92,7 +90,8 @@ function polygon(context, points) {
 }
 
 /** A grid of slightly different shades, darker around a light middle. */
-function drawPixels(context, [a, b, c, d], solid, face) {
+function drawPixels(context, corners, solid, face) {
+  const [a, b, c, d] = corners;
   const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   const at = (u, v) => mix(mix(a, b, u), mix(d, c, u), v);
   const middle = (PIXELS - 1) / 2;

@@ -8,8 +8,7 @@ const PIN_CHANCE = 0.55;
 const SIDE_HOP_CHANCE = 0.6;
 
 /**
- * @typedef {{ trace: number, at: number, direction: 1 | -1, time: number, hops: number, seen: Set<number> }} Pulse
- * @param {{ traces: import('./layout.js').Trace[] }} layout
+ * @param {{ traces: Trace[] }} layout
  * @param {() => number} random
  */
 export function createBursts({ traces }, random) {

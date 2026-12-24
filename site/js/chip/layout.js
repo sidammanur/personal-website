@@ -1,16 +1,6 @@
 /**
  * Where everything around the chip goes: traces, pins, jumps, blocks and the six wires.
  * Pure functions, no DOM. The random numbers are seeded, so a given size always gives the same layout.
- *
- * @typedef {[x: number, y: number]} XY
- * @typedef {{ x: number, y: number, width: number, height: number }} Box
- * @typedef {{ x0: number, y0: number, x1: number, y1: number, midX: number, midY: number, trace: number,
- *   heat: number, brightest: number, rest: number, behindText: boolean, near: number }} Edge
- * @typedef {{ x0: number, y0: number, x1: number, y1: number, heat: number, rest: number,
- *   from: number, end: 0 | 1, to: number, at: number }} Jump  from one end of a trace to point `at` of another
- * @typedef {{ points: XY[], edges: Edge[], rest: number, phase: number, pin: XY | null,
- *   jumps: [Jump | null, Jump | null], arriving: Jump[] }} Trace
- * @typedef {{ points: XY[], heat: number, swing: number, phase: number }} Wire
  */
 
 export const GRID = 20;
@@ -32,7 +22,7 @@ const CHIP_MARGIN = 14;
 const WIRE_SPACING = 8;
 const WIRE_START = 14;
 
-/** Park and Miller's generator. @param {number} seed */
+/** Park and Miller's generator. */
 export function seededRandom(seed) {
   let state = seed;
   return () => {
@@ -42,17 +32,17 @@ export function seededRandom(seed) {
 }
 
 /**
- * @param {{ width: number, height: number, chip: { x: number, y: number, size: number }, text: Box,
- *   captionBottom: number, lineEnds: { x: number, y: number }[] }} scene
+ * @param {ChipScene} scene
  */
 export function layoutChip(scene) {
   const { chip, text } = scene;
   const unit = chip.size / 100;
-  /** @param {number} x @param {number} y @param {number} width @param {number} height  all in percent of the chip */
+  /** A box in percent of the chip. */
   const onChip = (x, y, width, height) => ({ x: chip.x + x * unit, y: chip.y + y * unit, width: width * unit, height: height * unit });
 
   const blocks = BLOCKS.map((block, i) => ({ ...block, ...onChip(7, 7 + i * 14.6, 46, 12.6), heat: 0 }));
   const beside = chip.x > text.x + 300;
+  /** @type {Wire[]} */
   const wires = beside ? routeWires(blocks, scene) : [];
   return {
     chip,
@@ -67,7 +57,6 @@ export function layoutChip(scene) {
 /**
  * Each wire goes right from its bullet, along its own vertical channel, then right into its block.
  * Wires going down take the channels nearest the chip first, wires going up take them last, so none cross.
- * @returns {Wire[]}
  */
 function routeWires(blocks, { chip, lineEnds }) {
   return blocks.map((block, i) => {
@@ -79,7 +68,7 @@ function routeWires(blocks, { chip, lineEnds }) {
   });
 }
 
-/** Little lit dashes on the chip, in rows like text. @param {Box} area */
+/** Little lit dashes on the chip, in rows like text. */
 function layoutCells(area) {
   const random = seededRandom(11);
   const cells = [];
@@ -93,7 +82,6 @@ function layoutCells(area) {
   return cells;
 }
 
-/** @param {Wire[]} wires */
 function routeTraces({ width, height, chip, text, captionBottom }, wires) {
   const random = seededRandom(7);
   const columns = Math.ceil(width / GRID);
@@ -151,7 +139,7 @@ function routeTraces({ width, height, chip, text, captionBottom }, wires) {
   };
 
   // Pins first, so the chip really is wired into its surroundings. Every second one feeds a trace.
-  const pins = { top: [], right: [] };
+  const pins = { top: /** @type {number[]} */ ([]), right: /** @type {number[]} */ ([]) };
   const rowAbove = Math.floor((chip.y - 15) / GRID);
   const columnBeside = Math.ceil((chipRight + 15) / GRID);
   for (let x = Math.ceil((chip.x + 24) / GRID), n = 0; x * GRID < chipRight - 20; x++, n++) {

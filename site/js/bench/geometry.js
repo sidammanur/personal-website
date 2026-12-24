@@ -1,15 +1,6 @@
 /**
  * A small modelling kit: every part is a stack of extruded outlines, drawn with flat shading.
  * Pure functions, no DOM.
- *
- * @typedef {[x: number, y: number]} XY
- * @typedef {{ outline: XY[], z: number, height: number, color: string, bottomScale: number, topScale: number,
- *   centre: XY, pixels?: number[] }} Solid
- * @typedef {{ name: string, lift: number, solids: Solid[], labelLeft?: boolean, insideNext?: boolean }} Part
- * @typedef {{ yaw: number, alongX?: boolean, labelBothSides?: boolean, parts: Part[] }} Model
- * @typedef {{ solid: Solid, part: number, offset: number, insideNext?: boolean }} Placed
- * @typedef {[screenX: number, screenY: number, depth: number, height: number]} Projected
- * @typedef {{ points: Projected[], light: number, side: number }} Face
  */
 
 const TAU = Math.PI * 2;
@@ -112,7 +103,7 @@ export function signedArea(points) {
 
 const LIGHT = [-0.42, 0.3, 0.86];
 
-/** Brightness from the angle between the face and the light. @param {Projected[]} points */
+/** Brightness from the angle between the face and the light. */
 function shade(points) {
   const edge = (to) => [0, 2, 3].map((axis) => points[to][axis] - points[0][axis]);
   const third = Math.max(1, Math.floor(points.length / 3));
@@ -149,7 +140,7 @@ export function buildFaces({ solid, offset }, yaw, alongX) {
 
 /* ---- paint order ---- */
 
-/** A solid's extent along the model's x, y and z. @param {Placed} placed @param {boolean} alongX */
+/** A solid's extent along the model's x, y and z. */
 function extent({ solid, offset }, alongX) {
   const scale = Math.max(solid.bottomScale, solid.topScale);
   const points = scaled(solid, scale);
@@ -209,7 +200,7 @@ export function paintOrder(items, yaw, alongX) {
   return painted;
 }
 
-/** Orders only change when the view passes a quarter turn, so keep them. @type {WeakMap<Part, Map<string, Placed[]>>} */
+/** Orders only change when the view passes a quarter turn, so keep them. @type {WeakMap<ModelPart, Map<string, Placed[]>>} */
 const orders = new WeakMap();
 
 function orderWithin(part, index, yaw) {

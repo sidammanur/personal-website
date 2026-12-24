@@ -1,11 +1,6 @@
 /**
  * The frame field: every spot has four directions, a quarter turn apart.
  * Pure functions, no DOM. Distances are in CSS pixels.
- *
- * @typedef {{ k: number, x: number, y: number }} Point  k is +1 for a three-way point, -1 for a five-way point
- * @typedef {{ right: number, bottom: number }} TextBox  the text fills the top left corner down to here
- * @typedef {{ width: number, height: number, minDistance: number, text: TextBox | null }} Area
- * @typedef {[x: number, y: number, angle: number]} Sample
  */
 
 const QUARTER = Math.PI / 2;
@@ -15,20 +10,20 @@ const BASE_ANGLE = 0.16;
 export const START_WIDE = [{ k: 1, x: 0.5, y: 0.34 }, { k: -1, x: 0.72, y: 0.24 }, { k: -1, x: 0.61, y: 0.74 }, { k: 1, x: 0.86, y: 0.62 }];
 export const START_TALL = [{ k: 1, x: 0.2, y: 0.73 }, { k: -1, x: 0.64, y: 0.68 }, { k: -1, x: 0.36, y: 0.91 }, { k: 1, x: 0.82, y: 0.87 }];
 
-/** @param {Point[]} points @param {number} width @param {number} height @returns {Point[]} */
+/** @param {FieldPoint[]} points @param {number} width @param {number} height @returns {FieldPoint[]} */
 export const toPixels = (points, width, height) => points.map((p) => ({ k: p.k, x: p.x * width, y: p.y * height }));
 
-/** @param {Point[]} points @param {number} width @param {number} height @returns {Point[]} */
+/** @param {FieldPoint[]} points @param {number} width @param {number} height @returns {FieldPoint[]} */
 export const toFractions = (points, width, height) => points.map((p) => ({ k: p.k, x: p.x / width, y: p.y / height }));
 
-/** One of the field's four directions at a spot. @param {Point[]} points @param {number} x @param {number} y */
+/** One of the field's four directions at a spot. @param {FieldPoint[]} points @param {number} x @param {number} y */
 export function fieldAngle(points, x, y) {
   let angle = BASE_ANGLE;
   for (const p of points) angle += (p.k / 4) * Math.atan2(y - p.y, x - p.x);
   return angle;
 }
 
-/** Of the four directions in `angle`, the one closest to `heading`. @param {number} angle @param {number} heading */
+/** Of the four directions in `angle`, the one closest to `heading`. */
 const closestDirection = (angle, heading) => angle + Math.round((heading - angle) / QUARTER) * QUARTER;
 
 /**
@@ -38,7 +33,7 @@ const closestDirection = (angle, heading) => angle + Math.round((heading - angle
  * A line leaves straight along f when the field there is f, give or take m quarter turns:
  * f = c + (k/4) f + m (pi/2), which gives f = (c + m pi/2) / (1 - k/4).
  *
- * @param {Point[]} points @param {number} index @returns {number[]}
+ * @param {FieldPoint[]} points @param {number} index @returns {number[]}
  */
 export function heavyDirections(points, index) {
   const { k, x, y } = points[index];
@@ -65,7 +60,6 @@ const OWN_TAIL = 24;
 
 /** Samples hashed into square cells, so a spacing check only looks at nearby ones. */
 class SampleGrid {
-  /** @param {number} width @param {number} cellSize */
   constructor(width, cellSize) {
     this.cellSize = cellSize;
     this.columns = Math.ceil(width / cellSize) + 3;
@@ -73,12 +67,10 @@ class SampleGrid {
     this.cells = new Map();
   }
 
-  /** @param {number} x @param {number} y */
   cellAt(x, y) {
     return (Math.floor(y / this.cellSize) + 1) * this.columns + Math.floor(x / this.cellSize) + 1;
   }
 
-  /** @param {number} x @param {number} y @param {number} angle @param {number} line @param {number} index */
   add(x, y, angle, line, index) {
     const cell = this.cellAt(x, y);
     const samples = this.cells.get(cell);
@@ -87,9 +79,7 @@ class SampleGrid {
   }
 
   /**
-   * Is another line within `distance`, going the same way?
-   * @param {number} x @param {number} y @param {number} angle @param {number} distance
-   * @param {number} line @param {number} index @param {boolean} [ownOnly] only look for the line itself
+   * Is another line within `distance`, going the same way? With `ownOnly`, just look for the line itself.
    */
   crowded(x, y, angle, distance, line, index, ownOnly = false) {
     const cell = this.cellAt(x, y);
@@ -113,8 +103,8 @@ class SampleGrid {
 
 /**
  * Heavy lines from each point, then evenly spaced thin lines everywhere else.
- * @param {{ width: number, height: number, points: Point[], text: TextBox | null, gap: number }} options
- * @returns {{ heavy: Sample[][], thin: Sample[][] }}
+ * @param {{ width: number, height: number, points: FieldPoint[], text: TextCorner | null, gap: number }} options
+ * @returns {{ heavy: FieldSample[][], thin: FieldSample[][] }}
  */
 export function traceField({ width, height, points, text, gap }) {
   const grid = new SampleGrid(width, gap);
@@ -126,7 +116,7 @@ export function traceField({ width, height, points, text, gap }) {
 
   /** Follow the field from a spot. `side` is +1 or -1, so both halves of a thin line share one numbering. */
   const follow = (x, y, angle, line, side, steps, distance, heavy) => {
-    /** @type {Sample[]} */
+    /** @type {FieldSample[]} */
     const samples = [];
     for (let i = 1; i < steps; i++) {
       // Midpoint rule: look half a step ahead, then take the whole step in that direction.
@@ -143,7 +133,7 @@ export function traceField({ width, height, points, text, gap }) {
     return samples;
   };
 
-  /** @type {Sample[][]} */
+  /** @type {FieldSample[][]} */
   const heavy = [];
   points.forEach((p, index) => {
     for (const direction of heavyDirections(points, index)) {
@@ -154,7 +144,7 @@ export function traceField({ width, height, points, text, gap }) {
     }
   });
 
-  /** @type {Sample[][]} */
+  /** @type {FieldSample[][]} */
   const thin = [];
   const grow = (x, y, angle) => {
     if (!inside(x, y) || grid.crowded(x, y, angle, gap * 0.93, -1, 0)) return;
@@ -162,7 +152,7 @@ export function traceField({ width, height, points, text, gap }) {
     grid.add(x, y, angle, line, 0);
     const ahead = follow(x, y, angle, line, 1, THIN_STEPS, gap * 0.52, false);
     const behind = follow(x, y, angle + Math.PI, line, -1, THIN_STEPS, gap * 0.52, false);
-    /** @type {Sample[]} */
+    /** @type {FieldSample[]} */
     const samples = [...behind.reverse(), [x, y, angle], ...ahead];
     if (samples.length > 5) thin.push(samples);
   };
@@ -200,7 +190,7 @@ const DISTANCE_FLOOR = 20;
  * The integral of the squared angle gradient, with a small disc cut out around each point.
  * Each point's own term is k^2 ln(1/disc), and each pair adds 2 k_i k_j ln(1/distance).
  * It is finite because the signs add up to zero. Opposite points attract and like points repel.
- * @param {Point[]} points
+ * @param {FieldPoint[]} points
  */
 export function bendingEnergy(points) {
   let sum = -points.length * Math.log(DISC_RADIUS);
@@ -210,12 +200,11 @@ export function bendingEnergy(points) {
   return Math.max(0, (sum * Math.PI) / 8);
 }
 
-/** @param {Point[]} points @param {(a: Point, b: Point) => void} visit */
 function forEachPair(points, visit) {
   for (let i = 0; i < points.length; i++) for (let j = 0; j < i; j++) visit(points[i], points[j]);
 }
 
-/** @param {Point[]} points */
+/** @param {FieldPoint[]} points */
 export function closestPair(points) {
   let closest = Infinity;
   forEachPair(points, (a, b) => { closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y)); });
@@ -230,7 +219,7 @@ const BELOW_TEXT = 60;
 
 /**
  * The nearest allowed spot: off the edges and out of the text.
- * @param {Point} point @param {Area} area @returns {Point}
+ * @param {FieldPoint} point @param {FieldArea} area @returns {FieldPoint}
  */
 export function clampPoint(point, { width, height, text }) {
   let x = Math.max(EDGE, Math.min(width - EDGE, point.x));
@@ -255,7 +244,7 @@ const LARGEST_RATE = 1100;
 const QUIET_CHANGE = 0.0015;
 const QUIET_STEPS = 12;
 
-/** Push apart any two points closer than the minimum distance. @param {Point[]} points @param {number} minDistance */
+/** Push apart any two points closer than the minimum distance. */
 function separate(points, minDistance) {
   forEachPair(points, (a, b) => {
     const dx = a.x - b.x;
@@ -270,8 +259,8 @@ function separate(points, minDistance) {
   });
 }
 
-/** Move points to somewhere they're allowed to be. @param {Point[]} points @param {Area} area */
-export function settle(points, area) {
+/** Move points to somewhere they're allowed to be. */
+function settle(points, area) {
   let settled = points.map((p) => ({ ...p }));
   // Each fix can undo the other near an edge, so alternate until both hold.
   for (let round = 0; round < 40; round++) {
@@ -282,7 +271,7 @@ export function settle(points, area) {
   return settled;
 }
 
-/** The downhill direction of the energy for each point, up to a constant. @param {Point[]} points */
+/** The downhill direction of the energy for each point, up to a constant. */
 function downhill(points) {
   return points.map((p) => {
     let x = 0;
@@ -301,8 +290,8 @@ function downhill(points) {
 
 /**
  * Gradient descent, one step per call so it can be animated.
- * @param {Point[]} start @param {Area} area
- * @returns {{ points: Point[], step: () => boolean }} step returns false once it has settled
+ * @param {FieldPoint[]} start @param {FieldArea} area
+ * @returns {{ points: FieldPoint[], step: () => boolean }} step returns false once it has settled
  */
 export function createOptimizer(start, area) {
   let quiet = 0;
@@ -323,7 +312,7 @@ export function createOptimizer(start, area) {
   return run;
 }
 
-/** Run the optimizer to the end. @param {Point[]} start @param {Area} area @returns {Point[]} */
+/** Run the optimizer to the end. @param {FieldPoint[]} start @param {FieldArea} area @returns {FieldPoint[]} */
 export function optimize(start, area) {
   const run = createOptimizer(start, area);
   while (run.step());
