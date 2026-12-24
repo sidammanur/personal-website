@@ -36,8 +36,10 @@ const TABS = ['keyboard', 'mouse', 'guitar', 'bass', 'minecraft', 'mechanical pe
 const ready = async (page, path = '') => {
   await page.goto(path);
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await drawn(page);
 };
+/** Wait until everything asked for so far has been drawn, however slow the machine is. */
+const drawn = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const bending = async (page) => Number(await page.locator('#bend').innerText());
 const centre = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
@@ -158,6 +160,18 @@ test('field: pressing the button again does not speed the run up', async ({ page
   await page.evaluate(() => { for (let i = 0; i < 4; i++) document.getElementById('optimize').click(); });
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => window.mostWaiting)).toBe(1);
+});
+
+test('field: a run takes about as long on a slow machine', async ({ page }) => {
+  // Hold every frame back a quarter of a second. At one step per frame this took 14 seconds.
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => real(() => setTimeout(() => callback(performance.now()), 250));
+  });
+  await ready(page);
+  await page.locator('#research').scrollIntoViewIfNeeded();
+  await page.locator('#optimize').click();
+  await expect(page.locator('#optimize')).toHaveText('put them back', { timeout: 6000 });
 });
 
 test('field: moving a point stops a run', async ({ page }) => {
@@ -317,11 +331,12 @@ test('the chip stops moving when paused, still lights up, and starts again', asy
   await button.focus();
   await page.keyboard.press('Enter');
   await expect(button).toHaveText('play motion');
-  await page.waitForTimeout(100);
+  await drawn(page);
   expect(await moves()).toBe(false);
   const dark = await chip();
   await page.locator('[data-wire="1"]').hover();
   await expect.poll(async () => await chip() !== dark).toBe(true);
+  await drawn(page);
   expect(await moves()).toBe(false);
   await button.click();
   await expect(button).toHaveText('pause motion');

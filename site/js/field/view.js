@@ -8,6 +8,10 @@ const THIN = { color: '#6E5548', width: 1, alpha: 0.55 };
 const TEXT_GAP = 34;
 /** With less room than this beside the text, the lines start below it instead. */
 const LEAST_BESIDE = 90;
+/** The optimizer takes 60 steps a second, however fast the screen or the computer is. */
+const STEP_MS = 1000 / 60;
+/** The most time one frame can make up for, so a run doesn't jump after a long stall. */
+const LONGEST_FRAME = 500;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /** @param {MediaQueryList} reducedMotion */
@@ -28,6 +32,8 @@ export function startField(reducedMotion) {
   let stale = true;
   let frame = 0;
   let stepping = 0;
+  let lastStep = 0;
+  let stepsDue = 0;
   /** @type {ReturnType<typeof createOptimizer> | null} */
   let run = null;
   /** @type {FieldArea} */
@@ -82,11 +88,14 @@ export function startField(reducedMotion) {
 
   const announce = () => { status.textContent = `bending ${bend.textContent}`; };
 
-  /** One optimizer step per frame, paused while the section is out of sight. */
-  function animate() {
+  /** Take the steps that are due, unless the section is out of sight. @param {number} now */
+  function animate(now) {
     stepping = 0;
-    if (!run || !visible) return;
-    const more = run.step();
+    if (!run || !visible) { lastStep = 0; return; }
+    stepsDue += lastStep ? Math.min(now - lastStep, LONGEST_FRAME) / STEP_MS : 1;
+    lastStep = now;
+    let more = true;
+    for (; more && stepsDue >= 1; stepsDue--) more = run.step();
     setPixels(run.points);
     if (!more) finish();
     update();
@@ -114,6 +123,7 @@ export function startField(reducedMotion) {
       return;
     }
     run = createOptimizer(inPixels(), area);
+    lastStep = stepsDue = 0;
     if (reducedMotion.matches) finishNow();
     else schedule();
   });
