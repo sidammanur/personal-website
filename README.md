@@ -12,7 +12,7 @@ It's plain HTML, CSS and JavaScript, and there's no build step. Vercel publishes
 
 **The frame field.** Every spot has four directions, a quarter turn apart. The numbered points are where the grid can't line up: three heavy lines meet at a 3, and five at a 5. Bending energy adds up the square of how fast the directions turn across the plane, leaving out a small disc around each point. It works out to a sum over pairs of points, so a 3 and a 5 attract, and two of the same kind repel. "optimize it" runs gradient descent on that sum, with a minimum distance so the points don't cancel out. It settles in a nearby low spot, which isn't always the lowest one.
 
-**Things I mod.** Six objects that come apart. They're made of extruded outlines, sorted from far to near and drawn on a 2D canvas.
+**Things I mod.** Six objects that come apart. Almost every part is an extruded outline, sorted from far to near and drawn on a 2D canvas.
 
 ## Run it
 
