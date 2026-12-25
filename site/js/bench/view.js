@@ -50,7 +50,8 @@ export function startBench(reducedMotion) {
   let apart = reducedMotion.matches ? 1 : 0;
   let highlighted = -1;
   let visible = false;
-  let opened = reducedMotion.matches;
+  /** Has the slider been moved since this model was asked for? Then it stays where it was put. */
+  let slid = false;
   let openingSince = -1;
   let frame = 0;
   /** Where the lights are. @type {XY[]} */
@@ -59,7 +60,7 @@ export function startBench(reducedMotion) {
   /** @type {{ x: number, y: number } | null} */
   let pointer = null;
   let lightLevel = 1;
-  /** @type {{ x: number, yaw: number } | null} */
+  /** @type {{ pointer: number, x: number, yaw: number } | null} */
   let drag = null;
 
   const isWorld = () => names[current] === 'minecraft';
@@ -122,6 +123,7 @@ export function startBench(reducedMotion) {
     /** Another tab may be chosen while this one loads. Then it has to leave everything alone. */
     const current = () => turn === choice;
     ready = false;
+    slid = false;
     if (noWebGL) { showStill(); return; }
     canvas.setAttribute('aria-busy', 'true');
     setApart(reducedMotion.matches ? 1 : 0);
@@ -160,8 +162,8 @@ export function startBench(reducedMotion) {
   }
 
   function open() {
-    opened = true;
-    if (reducedMotion.matches) setApart(1);
+    if (slid) wake();
+    else if (reducedMotion.matches) setApart(1);
     else { setApart(0); openingSince = performance.now(); }
   }
   function setApart(value) {
@@ -239,11 +241,11 @@ export function startBench(reducedMotion) {
     linkToPart(item, part, highlight);
   }
   versionButtons.forEach((button, i) => button.addEventListener('click', () => chooseVersion(i)));
-  slider.addEventListener('input', () => { opened = true; setApart(Number(slider.value) / 100); });
+  slider.addEventListener('input', () => { slid = true; setApart(Number(slider.value) / 100); });
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button || drag) return;
-    drag = { x: event.clientX, yaw };
+    drag = { pointer: event.pointerId, x: event.clientX, yaw };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -252,16 +254,17 @@ export function startBench(reducedMotion) {
     const y = event.clientY - box.top;
     pointer = { x, y };
     if (lights.length) wake();
-    if (drag) setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL);
+    if (drag) { if (drag.pointer === event.pointerId) setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL); }
     else if (ready) highlight(scene?.pick(x, y) ?? -1);
   });
-  const drop = () => { drag = null; };
+  /** A second finger doesn't end the first one's turn. @param {PointerEvent} event */
+  const drop = (event) => { if (drag?.pointer === event.pointerId) drag = null; };
   canvas.addEventListener('pointerup', (event) => {
     const box = canvas.getBoundingClientRect();
-    const clicked = ready && drag && Math.abs(event.clientX - drag.x) < CLICK_ROOM;
+    const clicked = ready && drag?.pointer === event.pointerId && Math.abs(event.clientX - drag.x) < CLICK_ROOM;
     const part = clicked ? model().parts[scene?.pick(event.clientX - box.left, event.clientY - box.top) ?? -1] : undefined;
     if (part && model().springy?.includes(part)) press();
-    drop();
+    drop(event);
   });
   canvas.addEventListener('pointercancel', drop);
   canvas.addEventListener('pointerleave', () => {
@@ -270,6 +273,7 @@ export function startBench(reducedMotion) {
     if (!drag) highlight(-1);
   });
   canvas.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return; // those are the browser's, like going back
     if (model().springy && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       press();
@@ -285,11 +289,12 @@ export function startBench(reducedMotion) {
   const firstLook = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     firstLook.disconnect();
-    if (!opened) prepare(model());
+    if (!choice) prepare(model());
   }, { threshold: 0.15 });
   firstLook.observe(stage);
 
   showLabels();
+  labels.hide(); // until the first model is drawn, there's nothing to put them beside
   slider.value = String(apart * 100);
   setYaw(yaw);
   return {
@@ -302,6 +307,6 @@ export function startBench(reducedMotion) {
       visible = now;
       wake();
     },
-    motionChanged() { if (reducedMotion.matches) { opened = true; setApart(1); } },
+    motionChanged() { if (reducedMotion.matches) setApart(1); },
   };
 }

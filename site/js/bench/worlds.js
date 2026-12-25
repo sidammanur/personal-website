@@ -17,9 +17,9 @@ const GRAVEL = '#9A938C';
 
 const SURFACE = '#6F9A94';
 const OPEN_WATER = '#44706F';
-const DARK_WATER = '#203B40';
-const SEABED = '#172427';
-const SHADOW = '#0E171A';
+const DARK_WATER = '#27464C';
+const SEABED = '#2A3A3D';
+const SHADOW = '#131E21';
 
 /** @typedef {{ travel?: [number, number, number], during?: [number, number], size?: [number, number, number] }} Extra */
 

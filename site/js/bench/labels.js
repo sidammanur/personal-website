@@ -159,7 +159,7 @@ export function createLabels(root, onPoint) {
     /** @param {{ width: number, height: number, apart: number, highlighted: number, map: PartMap | null }} view */
     place(view) {
       // Names fade in once the parts have room between them.
-      const opacity = view.map ? Math.max(0, Math.min(1, (view.apart - 0.35) / 0.4)) : 0;
+      const opacity = view.map ? Math.max(0, Math.min(1, (view.apart - 0.25) / 0.2)) : 0;
       root.hidden = opacity === 0;
       if (!opacity || !view.map) return;
       root.style.opacity = String(opacity);

@@ -7,7 +7,8 @@ const test = base.extend({
   page: async ({ page, problems }, use) => {
     page.on('pageerror', (error) => problems.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
-    page.on('requestfailed', (request) => problems.push(`failed: ${request.url()}`));
+    // Leaving a page while a model loads cancels the request, which isn't a failure.
+    page.on('requestfailed', (request) => { if (!/abort|cancel/i.test(request.failure()?.errorText ?? '')) problems.push(`failed: ${request.failure()?.errorText} ${request.url()}`); });
     page.on('response', (response) => { if (response.status() >= 400) problems.push(`${response.status()}: ${response.url()}`); });
     page.on('request', (request) => { if (!/^(http:\/\/127\.0\.0\.1:4173\/|data:|blob:)/.test(request.url())) problems.push(`outside: ${request.url()}`); });
     // Keep each 3D picture after it's shown, so a test can read it.
@@ -198,8 +199,6 @@ test('field: moving a point stops a run', async ({ page }) => {
 });
 
 test("field: points can't be dragged over the text, even after a resize", async ({ page }) => {
-  // Leaving while a model is still loading would count as a failed request, and this test doesn't need any.
-  await page.route('**/bench/view.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const startBench = () => ({ element: document.createElement('div'), layout() {}, setVisible() {}, motionChanged() {} });" }));
   for (const width of [390, 768, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await ready(page);
@@ -373,6 +372,44 @@ test('bench: the mouse is a 3D model that turns, comes apart and lights up, and 
   expect(await page.evaluate(() => window.draws)).toBe(before);
 });
 
+test('bench: with reduced motion the first model is there without touching anything', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await toBench(page);
+  await expect.poll(async () => (await solid(page)).filled).toBeGreaterThan(300);
+});
+
+test('bench: no names show before the first model is drawn', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((done) => { release = () => done(undefined); });
+  await page.route('**/keyboard.glb', async (route) => { await held; await route.continue(); });
+  await ready(page);
+  await toBench(page);
+  await drawn(page);
+  await expect(page.locator('#labels')).toBeHidden();
+  release();
+  await expect(page.locator('#labels')).toBeVisible();
+});
+
+test('bench: a slider moved while a model loads stays where it was put', async ({ page }) => {
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((done) => { release = () => done(undefined); });
+  await page.route('**/guitar.glb', async (route) => { await held; await route.continue(); });
+  await ready(page);
+  await toBench(page);
+  const asked = page.waitForRequest('**/guitar.glb');
+  await page.locator('#tabs').getByRole('button', { name: 'guitar' }).click();
+  await asked;
+  await page.locator('#apart').fill('40');
+  release();
+  await expect.poll(async () => (await solid(page)).filled).toBeGreaterThan(100);
+  await page.waitForTimeout(400);
+  await expect(page.locator('#apart')).toHaveValue('40');
+});
+
 test('bench: a model that arrives late does not disturb the tab chosen after it', async ({ page }) => {
   /** @type {() => void} */
   let release = () => {};
@@ -476,7 +513,7 @@ test('minecraft: versions work by click and by keyboard, and leave the slider an
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#versions [aria-pressed="true"]')).toHaveCount(1);
     // Gold only on the versions he modded.
-    await expect(button).toHaveCSS('color', name === '1.8.9' ? 'rgb(240, 231, 218)' : 'rgb(226, 189, 114)');
+    await expect(button).toHaveCSS('color', name === '1.8.9' ? 'rgb(240, 231, 218)' : 'rgb(240, 207, 139)');
     await expect(page.locator('#apart')).toHaveValue('70');
     await expect(page.locator('#bench-canvas')).toHaveAttribute('aria-valuenow', '9');
     await expect.poll(async () => (await solid(page)).picture !== last.picture).toBe(true);

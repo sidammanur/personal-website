@@ -48,8 +48,10 @@ export function createBlocks() {
   let slots = [];
   /** @type {Model | null} */
   let world = null;
-  /** @type {Model | null} */
-  let last = null;
+  /** How the view was framed last, and when the last change began. @type {Record<string, number> | null} */
+  let framed = null;
+  /** @type {Record<string, number> | null} */
+  let before = null;
   let since = -Infinity;
   const look = () => ({ at: new Vector3(), size: new Vector3(), color: new Color() });
   const matrix = new Matrix4();
@@ -79,7 +81,7 @@ export function createBlocks() {
         else if (block) { from.at.set(...block.at); from.color.set(block.color); }
         return { block, from, now: look(), color: new Color(block?.color) };
       });
-      last = world;
+      before = framed;
       world = model;
       since = instant ? -Infinity : now;
     },
@@ -119,13 +121,13 @@ export function createBlocks() {
     },
     /** Every version fully apart. They share one scale, so it reads as one place changing. */
     wholes: () => wholes,
-    /** Measure this version, or a mix with the last one while the blocks move. @param {(points: any[]) => Record<string, number>} frame @param {number} apart @param {number} now */
+    /** Measure this version, or a mix with how it was framed before while the blocks move. @param {(points: any[]) => Record<string, number>} frame @param {number} apart @param {number} now */
     blend(frame, apart, now) {
       const next = frame(corners(/** @type {Model} */ (world), apart));
       const along = ease(Math.min(1, (now - since) / REBUILD_TIME));
-      if (!last || along === 1) return next;
-      const before = frame(corners(last, apart));
-      return Object.fromEntries(Object.entries(next).map(([key, value]) => [key, before[key] + (value - before[key]) * along]));
+      const from = before;
+      framed = !from || along === 1 ? next : Object.fromEntries(Object.entries(next).map(([key, value]) => [key, from[key] + (value - from[key]) * along]));
+      return framed;
     },
     lights: () => lamps.filter((lamp) => lamp.visible).map((lamp) => lamp.position),
     /** @param {{ instanceId?: number }} hit */

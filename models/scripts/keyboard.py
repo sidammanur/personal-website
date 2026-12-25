@@ -34,13 +34,13 @@ reach = lambda width: width / 2 - 0.27  # how far the stabilizers are from the m
 
 # ---- case: a tray with rounded edges ----
 
-shell = add(prism(rounded_outline([(-8.5, -3.1), (8.5, -3.1), (8.5, 3.1), (-8.5, 3.1)], 0.5, 8), 0, 1.6), 'case', 'plum plastic')
+shell = add(prism(rounded_outline([(-8.4, -2.94), (8.4, -2.94), (8.4, 2.94), (-8.4, 2.94)], 0.5, 8), 0, 1.72), 'case', 'plum plastic')
 kit.bevel_top(shell, 0.16, 4)
 kit.bevel_top(shell, 0.12, 2, sides=(-1,))
-cut(shell, pill(0, 0, 16.34, 5.44, 0.16, 0, 4), 0.3, 3)
+cut(shell, pill(0, 0, 16.14, 5.16, 0.16, 0, 4), 0.3, 3)
 kit.modifier(shell, 'WEIGHTED_NORMAL', keep_sharp=True, weight=90)
 shell.data.set_sharp_from_angle(angle=math.radians(50))
-floor = add(prism(pill(0, 0, 16.3, 5.4, 0.14, 0, 4), 0.3, 0.32), 'floor', 'inside')
+floor = add(prism(pill(0, 0, 16.1, 5.12, 0.14, 0, 4), 0.3, 0.32), 'floor', 'inside')
 posts = [lathe([(0.2, 0.3), (0.17, 0.92), (0.08, 0.92), (0.08, 0.7), (0, 0.7)], 'inside', 'post', 14, at=(x, y, 0)) for x in (-7.4, 0, 7.4) for y in (-2.2, 2.2)]
 case = join('case', [shell, floor, *posts])
 
@@ -51,7 +51,7 @@ strips = []
 for i, y in enumerate((1.92, 0.64, -0.64, -1.92)):
     def torn(x, side):
         lean = random.uniform(-0.09, 0.09)
-        return [(x + lean * t + random.uniform(-0.05, 0.05), y + side * 0.66 * t) for t in (k / 7 * 2 - 1 for k in range(8))]
+        return [(x + lean * t + random.uniform(-0.05, 0.05), y + side * 0.63 * t) for t in (k / 7 * 2 - 1 for k in range(8))]
     right = torn(7.95 + random.uniform(-0.16, 0.12), 1)
     left_end = torn(-7.95 + random.uniform(-0.12, 0.16), -1)
     strips.append(add(prism([*right, *left_end], 0.965 + 0.014 * (i % 2), 0.995 + 0.014 * (i % 2)), 'tape', 'tape' if i % 2 else 'darker tape'))
@@ -61,9 +61,9 @@ tape.data.shade_flat()
 # ---- circuit board ----
 
 BOARD = 1.03
-board = [bevel(add(prism(pill(0, 0, 16, 5.1, 0.12, 0, 4), BOARD, BOARD + 0.11), 'board', 'green board'), 0.02, 1)]
+board = [bevel(add(prism(pill(0, 0, 16, 5.02, 0.12, 0, 4), BOARD, BOARD + 0.11), 'board', 'green board'), 0.02, 1)]
 board += [
-    box(-6.2, 2.42, 0.62, 0.4, 0.05, BOARD + 0.11, 0.2, 'steel', 'port', 0.03),
+    box(-6.2, 2.33, 0.62, 0.4, 0.05, BOARD + 0.11, 0.2, 'steel', 'port', 0.03),
     box(3.5, 0.5, 0.36, 0.36, 0.02, BOARD + 0.11, 0.06, 'dark plastic', 'chip', 0.015),
 ]
 board = join('board', board)
@@ -77,7 +77,7 @@ pad = join('pads', pad)
 
 
 def sheet(name, material, low, high, hole):
-    thing = add(prism(pill(0, 0, 16.1, 5.2, 0.12, 0, 4), low, high), name, material)
+    thing = add(prism(pill(0, 0, 16.06, 5.06, 0.12, 0, 4), low, high), name, material)
     knives = [add(prism(pill(x, y, hole, hole, 0.04, 0, 1), 0, 3), 'knife', material) for x, y, _, _ in KEYS]
     knives += [add(prism(pill(x + side * reach(width), y, 0.28, 0.5, 0.04, 0, 1), 0, 3), 'knife', material) for x, y, width in LONG for side in (-1, 1)]
     knife = join('knife', knives)

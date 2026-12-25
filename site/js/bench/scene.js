@@ -236,15 +236,23 @@ export function createScene(canvas, onRestored) {
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  canvas.addEventListener('webglcontextrestored', onRestored);
 
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, FAR);
   camera.position.set(0, FAR / 2 * DEPTH_TO_SCREEN, FAR / 2 * HEIGHT_TO_SCREEN);
   camera.lookAt(0, 0, 0);
   scene.add(camera);
-  const environment = new PMREMGenerator(renderer);
-  scene.environment = environment.fromScene(studio(), 0.03).texture;
+  /** @type {any} */
+  let reflections;
+  const light = () => {
+    reflections?.dispose();
+    const generator = new PMREMGenerator(renderer);
+    reflections = generator.fromScene(studio(), 0.03);
+    generator.dispose();
+    scene.environment = reflections.texture;
+  };
+  light();
+  canvas.addEventListener('webglcontextrestored', () => { light(); onRestored(); });
   scene.environmentIntensity = 0.8;
   scene.add(new HemisphereLight('#fff6e8', '#6b6f60', 0.8));
   const sun = new DirectionalLight('#fff3e0', 1.7);

@@ -291,7 +291,8 @@ html:not(.js) .needs-js { display: none; }
 .labels button { pointer-events: auto; }
 .labels .modded { color: var(--gold-400); }
 .labels .lit { color: var(--gold-200); }
-.labels .dimmed { opacity: 0.4; }
+.labels .dimmed { opacity: 0.7; }
+.labels line.dimmed { opacity: 0.4; }
 .labels .gone { display: none; }
 
 /* Minecraft versions, right above the model. Gold marks the ones he modded. */
@@ -310,6 +311,7 @@ html:not(.js) .needs-js { display: none; }
 }
 .versions span { display: block; font-size: var(--size-small); font-weight: 400; text-wrap: balance; }
 .versions .modded { color: var(--gold-400); }
+.versions .modded[aria-pressed='true'] { color: var(--gold-200); }
 .versions button[aria-pressed='true'] { border-color: currentcolor; background: var(--moss-700); box-shadow: inset 0 0 0 1px currentcolor; }
 [data-version] .parts { margin-top: 14px; }
 @media (max-width: 560px) {
