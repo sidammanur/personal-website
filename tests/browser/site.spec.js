@@ -10,6 +10,11 @@ const test = base.extend({
     page.on('requestfailed', (request) => problems.push(`failed: ${request.url()}`));
     page.on('response', (response) => { if (response.status() >= 400) problems.push(`${response.status()}: ${response.url()}`); });
     page.on('request', (request) => { if (!/^(http:\/\/127\.0\.0\.1:4173\/|data:|blob:)/.test(request.url())) problems.push(`outside: ${request.url()}`); });
+    // Keep each 3D picture after it's shown, so a test can read it.
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function get(kind, options) { return getContext.call(this, kind, kind === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options); };
+    });
     await use(page);
     expect(problems).toEqual([]);
   },
@@ -193,6 +198,8 @@ test('field: moving a point stops a run', async ({ page }) => {
 });
 
 test("field: points can't be dragged over the text, even after a resize", async ({ page }) => {
+  // Leaving while a model is still loading would count as a failed request, and this test doesn't need any.
+  await page.route('**/bench/view.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const startBench = () => ({ element: document.createElement('div'), layout() {}, setVisible() {}, motionChanged() {} });" }));
   for (const width of [390, 768, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await ready(page);
@@ -310,7 +317,7 @@ test('bench: the other parts are listed only where the drawing has no names', as
 
 /** A small copy of what the 3D canvas shows, and how much of it is filled. */
 const solid = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
-  const source = document.querySelector('#stage canvas[aria-hidden]');
+  const source = document.querySelector('#bench-canvas');
   const copy = document.createElement('canvas');
   copy.width = 90; copy.height = 60;
   const context = copy.getContext('2d');
@@ -322,11 +329,10 @@ const solid = (page) => page.evaluate(() => new Promise((done) => requestAnimati
 test('bench: the mouse is a 3D model that turns, comes apart and lights up, and then rests', async ({ page }) => {
   await page.addInitScript(() => {
     window.draws = 0;
-    // Keep each picture after it's shown, so a test can read it.
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function get(kind, options) { return getContext.call(this, kind, kind === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options); };
-    const real = WebGL2RenderingContext.prototype.drawElements;
-    WebGL2RenderingContext.prototype.drawElements = function drawElements(...args) { window.draws++; return real.apply(this, args); };
+    for (const name of ['drawElements', 'drawElementsInstanced']) {
+      const real = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function draw(...args) { window.draws++; return real.apply(this, args); };
+    }
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -334,11 +340,12 @@ test('bench: the mouse is a 3D model that turns, comes apart and lights up, and 
   const fetched = [];
   page.on('request', (request) => fetched.push(new URL(request.url()).pathname));
   await ready(page);
-  await toBench(page);
   expect(fetched.filter((path) => /three|\.glb/.test(path))).toEqual([]);
+  await toBench(page);
   await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
   await expect(page.locator('#labels').getByText('top shell', { exact: true })).toBeVisible();
-  expect(fetched.filter((path) => path.endsWith('.glb'))).toEqual(['/models/mouse.glb']);
+  // The keyboard is there too if it got to open first. Nothing else is fetched early.
+  expect(fetched.filter((path) => path.endsWith('.glb') && path !== '/models/keyboard.glb')).toEqual(['/models/mouse.glb']);
   const apart = await solid(page);
   expect(apart.filled).toBeGreaterThan(300);
   await page.locator('#apart').fill('0');
@@ -397,7 +404,7 @@ test('bench: every part of the 3D models has a name, and no line crosses another
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await toBench(page);
-  for (const [item, count] of [['mouse', 8], ['guitar', 9], ['bass', 8]]) {
+  for (const [item, count] of [['keyboard', 8], ['mouse', 8], ['guitar', 9], ['bass', 8], ['minecraft', 4], ['mechanical pencil', 7]]) {
     await page.locator('#tabs').getByRole('button', { name: String(item), exact: true }).click();
     await expect(page.locator('#labels > :not(svg):visible')).toHaveCount(Number(count));
     await drawn(page);
@@ -431,35 +438,73 @@ test('bench: without WebGL there is a picture instead, and no dead controls', as
   await expect(page.locator('#apart')).toBeHidden();
   await expect(page.locator('#bench-canvas')).toBeHidden();
   await expect(page.locator('[data-item="mouse"] .also-inside')).toBeVisible();
-  await page.locator('#tabs').getByRole('button', { name: 'keyboard' }).click();
-  await expect(picture).toBeHidden();
-  await expect(page.locator('#apart')).toBeVisible();
+  await page.locator('#tabs').getByRole('button', { name: 'minecraft' }).click();
+  for (const version of ['1.21', '1.8.9', '1.12']) {
+    await page.locator('#versions').getByRole('button', { name: version }).click();
+    const world = page.getByRole('img', { name: `minecraft ${version}, taken apart` });
+    await expect.poll(() => world.evaluate((image) => image.naturalWidth)).toBeGreaterThan(500);
+  }
 });
 
-test('minecraft: version cubes work by click and by keyboard', async ({ page }) => {
+const VERSIONS = [
+  ['1.8.9', 'the pvp one', 'no cooldown between hits, so fights come down to timing, clicking and bridging fast.'],
+  ['1.12', 'the old one i modded too', 'the last version before the oceans were rebuilt. mostly water and gravel.'],
+  ['1.21', 'the one i modded', 'i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.'],
+];
+
+test('minecraft: versions work by click and by keyboard, and leave the slider and the turn alone', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await toBench(page);
   await expect(page.locator('#versions')).toBeHidden();
   await page.getByRole('button', { name: 'minecraft', exact: true }).click();
-  const picture = () => page.locator('#bench-canvas').evaluate((c) => c.toDataURL());
-  const note = page.locator('#version-note');
-  let last = await picture();
-  for (const [name, text] of [
-    ['1.8.9', 'from before attacks had a cooldown'], ['1.12', 'a favorite of big modpacks'],
-    ['1.21', 'trial chambers and the mace'], ['26.1', 'the first one named after its year'],
-  ]) {
-    const button = page.getByRole('button', { name, exact: true });
+  await expect(page.locator('#versions [aria-pressed="true"]')).toHaveText(/^1\.21/);
+  await expect(page.getByText('one patch of world, three versions.')).toBeVisible();
+  await expect(page.locator('#labels').getByText('seabed')).toBeVisible();
+  await page.locator('#apart').fill('70');
+  await page.locator('#bench-canvas').focus();
+  await page.keyboard.press('ArrowRight');
+  let last = await solid(page);
+  for (const [name, title, text] of VERSIONS) {
+    const button = page.getByRole('button', { name: `${name} ${title}`, exact: true });
     if (name === '1.8.9') await button.click();
     else { await button.focus(); await page.keyboard.press('Enter'); }
-    await expect(note).toHaveText(text);
+    await expect(page.locator('[data-version]:visible')).toHaveCount(1);
+    await expect(page.locator(`[data-version="${name}"] > p`)).toHaveText(text);
+    await expect(page.locator('#version-status')).toHaveText(`${name}, ${title}. ${text}`);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#versions [aria-pressed="true"]')).toHaveCount(1);
-    await expect.poll(picture).not.toBe(last);
-    last = await picture();
+    // Gold only on the versions he modded.
+    await expect(button).toHaveCSS('color', name === '1.8.9' ? 'rgb(240, 231, 218)' : 'rgb(226, 189, 114)');
+    await expect(page.locator('#apart')).toHaveValue('70');
+    await expect(page.locator('#bench-canvas')).toHaveAttribute('aria-valuenow', '9');
+    await expect.poll(async () => (await solid(page)).picture !== last.picture).toBe(true);
+    last = await solid(page);
   }
   await page.getByRole('button', { name: 'keyboard', exact: true }).click();
   await expect(page.locator('#versions')).toBeHidden();
+});
+
+test('minecraft: changing version very fast still ends on the right one', async ({ page }) => {
+  await ready(page);
+  await toBench(page);
+  await page.getByRole('button', { name: 'minecraft', exact: true }).click();
+  const slider = page.locator('#apart');
+  await expect(slider).toHaveValue('100', { timeout: 5000 });
+  await page.mouse.move(2, 2);
+  /** The picture once nothing is moving. */
+  const settled = async () => { await page.waitForTimeout(1300); return (await solid(page)).picture; };
+  const choose = (name) => page.evaluate((wanted) => /** @type {HTMLElement} */ ([...document.querySelectorAll('#versions button')].find((b) => b.textContent.startsWith(wanted))).click(), name);
+  await choose('1.12');
+  const expected = await settled();
+  for (let i = 0; i < 25; i++) {
+    await choose(['1.8.9', '1.21', '1.12'][i % 3]);
+    await page.waitForTimeout(i % 4 * 30);
+  }
+  await choose('1.12');
+  expect(await settled()).toBe(expected);
+  await expect(slider).toHaveValue('100');
 });
 
 test('minecraft: the lights show only when apart, and go out near the pointer', async ({ page }) => {
@@ -470,15 +515,20 @@ test('minecraft: the lights show only when apart, and go out near the pointer', 
   await page.locator('#stage').scrollIntoViewIfNeeded();
   await expect(page.locator('#apart')).toHaveValue('100', { timeout: 5000 });
   /** Where the gold is, in CSS pixels. Nothing else in the column is that color. */
-  const gold = () => page.locator('#bench-canvas').evaluate((canvas) => {
-    const ratio = canvas.width / canvas.clientWidth;
-    const { data, width } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const gold = () => page.locator('#bench-canvas').evaluate((source) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width; canvas.height = source.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(source, 0, 0);
+    const ratio = source.width / source.clientWidth;
+    const { data, width } = context.getImageData(0, 0, canvas.width, canvas.height);
     let count = 0; let x = 0; let y = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] > 200 && data[i] > 150 && data[i] - data[i + 2] > 60) { count++; x += (i / 4) % width; y += Math.floor(i / 4 / width); }
     }
     return { count, x: x / count / ratio, y: y / count / ratio };
   });
+  await drawn(page);
   const lit = await gold();
   expect(lit.count).toBeGreaterThan(10);
   const box = await page.locator('#bench-canvas').boundingBox();
@@ -487,15 +537,69 @@ test('minecraft: the lights show only when apart, and go out near the pointer', 
   await page.mouse.move(box.x + 5, box.y + 5);
   await expect.poll(async () => (await gold()).count).toBeGreaterThan(10);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.mouse.move(box.x + lit.x + 60, box.y + lit.y);
+  // Off the model, so nothing is dimmed, but still close to the lights.
+  await page.mouse.move(box.x + 5, box.y + 5);
   await page.waitForTimeout(300);
   expect((await gold()).count).toBeGreaterThan(10);
   await page.locator('#apart').fill('0');
   await expect.poll(async () => (await gold()).count).toBe(0);
   // Highlighting a layer must not give it away either.
-  await page.locator('[data-item="minecraft"] li').first().hover();
+  await page.locator('[data-version="1.21"] li').first().hover();
   await page.waitForTimeout(100);
   expect((await gold()).count).toBe(0);
+});
+
+test('mechanical pencil: the tip sinks in and bounces back, by click and by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await toBench(page);
+  await page.getByRole('button', { name: 'mechanical pencil', exact: true }).click();
+  const slider = page.locator('#apart');
+  await expect(slider).toHaveValue('100', { timeout: 5000 });
+  await slider.fill('0');
+  await page.mouse.move(2, 2);
+  await drawn(page);
+  /** How many different pictures there are over the next second, and whether it ends where it began. */
+  const watch = () => page.locator('#bench-canvas').evaluate(async (canvas) => {
+    const seen = [canvas.toDataURL()];
+    const start = performance.now();
+    while (performance.now() - start < 1000) {
+      await new Promise(requestAnimationFrame);
+      seen.push(canvas.toDataURL());
+    }
+    return { different: new Set(seen).size, back: seen[0] === seen.at(-1) };
+  });
+  /** Do something while watching. @param {() => Promise<unknown>} act */
+  const during = async (act) => { const watching = watch(); await page.waitForTimeout(50); await act(); return watching; };
+  const canvas = page.locator('#bench-canvas');
+  await canvas.focus();
+  expect(await during(() => page.keyboard.press('Enter'))).toEqual({ different: expect.any(Number), back: true });
+  expect((await during(() => page.keyboard.press('Space'))).different).toBeGreaterThan(3);
+  // The furthest left of what's drawn is the lead, so a little right of it is the tip.
+  const tip = await canvas.evaluate((source) => {
+    const copy = document.createElement('canvas');
+    copy.width = source.width; copy.height = source.height;
+    const context = copy.getContext('2d');
+    context.drawImage(source, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, copy.width, copy.height);
+    const ratio = width / source.clientWidth;
+    for (let x = 0; x < width; x++) {
+      const rows = Array.from({ length: height }, (_, y) => y).filter((y) => data[(y * width + x) * 4 + 3] > 250);
+      if (rows.length > 30 * ratio) return { x: x / ratio, y: rows[rows.length >> 1] / ratio };
+    }
+    return { x: 0, y: 0 };
+  });
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + tip.x, box.y + tip.y);
+  await page.waitForTimeout(100);
+  const clicked = await during(() => page.mouse.click(box.x + tip.x, box.y + tip.y));
+  expect(clicked.different).toBeGreaterThan(3);
+  expect(clicked.back).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(slider).toHaveValue('100');
+  await slider.fill('0');
+  await drawn(page);
+  expect((await during(() => page.mouse.click(box.x + tip.x, box.y + tip.y))).different).toBe(1);
 });
 
 test('the cursor is a probe everywhere, except over text', async ({ page }) => {
@@ -779,6 +883,8 @@ test('nothing draws while every part is off screen', async ({ page }) => {
     let count = 0;
     const real = CanvasRenderingContext2D.prototype.clearRect;
     CanvasRenderingContext2D.prototype.clearRect = function clearRect(...args) { count++; return real.apply(this, args); };
+    const clear = WebGL2RenderingContext.prototype.clear;
+    WebGL2RenderingContext.prototype.clear = function count3D(...args) { count++; return clear.apply(this, args); };
     await new Promise((done) => setTimeout(done, 500));
     return count;
   });
@@ -844,6 +950,32 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/#research$/);
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.labels)).toBe(0);
+  });
+
+  test('swiping up on a model scrolls the page, and swiping sideways turns the model', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can be sent a real swipe');
+    await ready(page);
+    await toBench(page);
+    const canvas = page.locator('#bench-canvas');
+    const devtools = await page.context().newCDPSession(page);
+    const swipe = async (xDistance, yDistance) => {
+      const box = await canvas.boundingBox();
+      await devtools.send('Input.synthesizeScrollGesture', { x: box.x + box.width / 2, y: box.y + box.height / 2, xDistance, yDistance, gestureSourceType: 'touch', speed: 1200 });
+    };
+    for (const name of TABS) {
+      await page.locator('#tabs').getByRole('button', { name, exact: true }).click();
+      await expect(page.locator('#apart')).toHaveValue('100', { timeout: 5000 });
+      await page.locator('#stage').evaluate((stage) => stage.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const from = await page.evaluate(() => scrollY);
+      await swipe(0, 150);
+      expect(from - await page.evaluate(() => scrollY), name).toBeGreaterThan(80);
+      await expect(canvas).toHaveAttribute('aria-valuenow', '0');
+      await page.locator('#stage').evaluate((stage) => stage.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const before = await page.evaluate(() => scrollY);
+      await swipe(120, 0);
+      expect(await page.evaluate(() => scrollY), name).toBe(before);
+      await expect(canvas).not.toHaveAttribute('aria-valuenow', '0');
+    }
   });
 
   test('cursors are left alone', async ({ page }) => {

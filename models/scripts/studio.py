@@ -61,7 +61,7 @@ def shoot(path, yaw, width, height, margin=1.08, elevation=ELEVATION):
     bpy.context.view_layer.update()
     frame = view.rotation_euler.to_matrix()
     graph = bpy.context.evaluated_depsgraph_get()
-    points = [frame.transposed() @ (thing.matrix_world @ v.co) for thing in bpy.data.objects if 'apart' in thing for v in thing.evaluated_get(graph).data.vertices]
+    points = [frame.transposed() @ (thing.matrix_world @ v.co) for thing in bpy.data.objects if thing.type == 'MESH' for v in thing.evaluated_get(graph).data.vertices]
     low = Vector(min(p[i] for p in points) for i in range(3))
     high = Vector(max(p[i] for p in points) for i in range(3))
     middle = (low + high) / 2

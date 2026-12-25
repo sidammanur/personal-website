@@ -12,7 +12,7 @@ It's plain HTML, CSS and JavaScript, and Vercel runs no build step. Vercel publi
 
 **The frame field.** Every spot has four directions, a quarter turn apart. The numbered points are where the grid can't line up: three heavy lines meet at a 3, and five at a 5. Bending energy adds up the square of how fast the directions turn across the plane, leaving out a small disc around each point. It works out to a sum over pairs of points, so a 3 and a 5 attract, and two of the same kind repel. "optimize it" runs gradient descent on that sum, with a minimum distance so the points don't cancel out. It settles in a nearby low spot, which isn't always the lowest one.
 
-**Things I mod.** Six objects that come apart. The mouse, guitar and bass are 3D models made in Blender and shown with three.js, which only loads once that section is close and a tab needs it. The other three are extruded outlines, sorted from far to near and drawn on a 2D canvas.
+**Things I mod.** Six objects that come apart, shown in 3D with three.js, which only loads once that section is close. Five are models made in Blender. The minecraft one is copies of a single cube, and changing the version moves the same cubes into a new shape.
 
 ## Run it
 
@@ -33,8 +33,8 @@ GitHub runs the same tests on every push to `main`.
 ## Change it
 
 - **Text:** `site/index.html`, including the notes for each object and the labels on links. Part names have to match the ones in `site/js/bench/models.js`. The parts listed there as mods turn gold on the drawing. Button labels that change are in `site/js/chip/view.js` and `site/js/field/view.js`, and the names on the chip are in `site/js/chip/layout.js`.
-- **3D models:** `models/` holds the Blender files and the scripts that made them. After editing a `.blend`, export it with `blender -b models/mouse.blend --python models/scripts/export.py -- 2.3`. The last number is the model's opening angle, from `site/js/bench/models.js`.
-- **Colors and type sizes:** `site/css/tokens.css`. Colors drawn on the canvases are in `site/js/`: the chip's blocks in `chip/layout.js`, the objects in `bench/models.js`, and the rest in the scripts that draw them.
+- **3D models:** `models/` holds the Blender files and the scripts that made them. After editing a `.blend`, export it with `blender -b models/mouse.blend --python models/scripts/export.py -- 2.3`. The last number is the model's opening angle, from `site/js/bench/models.js`. The minecraft blocks are in `site/js/bench/worlds.js`. After changing them, run `npm run stills` to redraw the pictures for browsers without WebGL.
+- **Colors and type sizes:** `site/css/tokens.css`. Colors drawn on the canvases are in `site/js/`: the chip's blocks in `chip/layout.js`, the minecraft blocks in `bench/worlds.js`, and the rest in the scripts that draw them.
 - **three.js:** `npm run three` bundles the parts listed in `tools/three-parts.js` into `site/js/vendor/three.js`.
 - **The cursor:** `npm run cursors` redraws it from the shapes in `tools/make-cursors.js`. `site/css/cursors.css` says where each one is used.
 - **The site's address:** `npm run address -- https://example.com` changes it in `site/index.html`, `site/sitemap.xml`, `site/robots.txt` and this file.

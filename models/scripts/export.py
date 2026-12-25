@@ -15,7 +15,7 @@ name = Path(bpy.data.filepath).stem
 yaw = float(sys.argv[sys.argv.index('--') + 1])
 site = Path(__file__).resolve().parents[2] / 'site' / 'models'
 site.mkdir(parents=True, exist_ok=True)
-missing = [thing.name for thing in bpy.data.objects if thing.type == 'MESH' and ('part' not in thing or 'apart' not in thing)]
+missing = [thing.name for thing in bpy.data.objects if thing.type == 'MESH' and 'apart' not in (thing.parent or thing)]
 if missing:
     sys.exit(f'These objects need "part" and "apart" custom properties: {missing}')
 

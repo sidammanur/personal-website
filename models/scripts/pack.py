@@ -35,15 +35,13 @@ def pack(path):
         out.extend(raw)
         return len(accessors) - 1
 
-    for node in gltf['nodes']:
-        if 'mesh' not in node:
-            continue
-        primitives = gltf['meshes'][node['mesh']]['primitives']
+    scales = []
+    for mesh in gltf['meshes']:
+        primitives = mesh['primitives']
         points = [read(p['attributes']['POSITION'], 'f', 3) for p in primitives]
         # One scale for the whole part, the same on every axis, so its normals stay right.
         scale = max(abs(v) for values in points for v in values)
-        node['scale'] = [scale] * 3
-        node['translation'] = [round(v, 5) for v in node.get('translation', (0, 0, 0))]
+        scales.append(scale)
         for primitive, values in zip(primitives, points):
             whole = [round(v / scale * 32767) for v in values]
             corner = [[pick(whole[axis::3]) for axis in range(3)] for pick in (min, max)]
@@ -68,6 +66,13 @@ def pack(path):
             }
             primitive['indices'] = write(indices.tobytes(), len(indices), 34963, componentType=5125 if wide else 5123, type='SCALAR')
 
+    top = set(gltf['scenes'][0]['nodes'])
+    for index, node in enumerate(gltf['nodes']):
+        if index not in top:
+            node.pop('name', None)
+        if 'mesh' in node:
+            node['scale'] = [round(scales[node['mesh']], 6)] * 3
+        node['translation'] = [round(v, 4) for v in node.get('translation', (0, 0, 0))]
     gltf.update(bufferViews=views, accessors=accessors, buffers=[{'byteLength': len(out)}],
                 extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'])
     text = json.dumps(gltf, separators=(',', ':')).encode()

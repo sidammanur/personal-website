@@ -11,6 +11,7 @@
     "test:browser": "playwright test",
     "address": "node tools/set-address.js",
     "cursors": "node tools/make-cursors.js",
+    "stills": "node tools/make-stills.js",
     "three": "esbuild tools/three-parts.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --banner:js=\"// @ts-nocheck\" --outfile=site/js/vendor/three.js"
   },
   "devDependencies": {

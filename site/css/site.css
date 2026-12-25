@@ -286,40 +286,35 @@ html:not(.js) .needs-js { display: none; }
   white-space: nowrap;
   /* Turned some ways, a name lands on a part. An outline keeps it readable. */
   text-shadow: 0 0 2px var(--moss-900), 0 0 2px var(--moss-900), 0 0 3px var(--moss-900), 0 0 4px var(--moss-900);
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
 }
-.labels > [data-align='right'] { transform: translate(-100%, -50%); }
-.labels > [data-align='centre'] { transform: translate(-50%, -50%); }
 .labels button { pointer-events: auto; }
 .labels .modded { color: var(--gold-400); }
 .labels .lit { color: var(--gold-200); }
 .labels .dimmed { opacity: 0.4; }
 .labels .gone { display: none; }
 
-/* Minecraft versions, each a small cube. The cube's color becomes the color of the ocean's edge lines. */
-.versions { flex: 1 0 100%; }
-/* The first cube lines up with the text, not its padding. */
-.version-cubes { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -8px; }
-.version-cubes button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 7px;
-  border: 1px solid transparent;
+/* Minecraft versions, right above the model. Gold marks the ones he modded. */
+.versions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.versions button {
+  min-height: 72px;
+  padding: 8px 14px;
+  border: 1px solid var(--moss-500);
   border-radius: var(--radius);
   background: transparent;
   color: var(--cream-100);
+  font-size: var(--size-blurb);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
 }
-.version-cubes button[aria-pressed='true'] { border-color: var(--cube); }
-.version-cubes button:nth-child(1) { --cube: #a8693f; }
-.version-cubes button:nth-child(2) { --cube: #7e8c62; }
-.version-cubes button:nth-child(3) { --cube: #c4604a; }
-.version-cubes button:nth-child(4) { --cube: #e2bd72; }
-.version-cubes svg { width: 24px; height: 26px; fill: var(--cube); }
-.version-cubes path:nth-child(2) { fill-opacity: 0.75; }
-.version-cubes path:nth-child(3) { fill-opacity: 0.55; }
-.version-note { min-height: 1.45em; margin-top: 4px; color: var(--moss-300); }
+.versions span { display: block; font-size: var(--size-small); font-weight: 400; text-wrap: balance; }
+.versions .modded { color: var(--gold-400); }
+.versions button[aria-pressed='true'] { border-color: currentcolor; background: var(--moss-700); box-shadow: inset 0 0 0 1px currentcolor; }
+[data-version] .parts { margin-top: 14px; }
+@media (max-width: 560px) {
+  .versions button { padding: 8px 10px; }
+}
 
 /* ---- contact ---- */
 .contact { padding: clamp(48px, 5vw, 72px) var(--gutter); }

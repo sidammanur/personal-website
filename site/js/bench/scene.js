@@ -1,10 +1,11 @@
-/** Shows the models made in Blender. Draws one frame each time it's asked, and nothing in between. */
+/** Shows the models, from Blender or made of blocks. Draws one frame each time it's asked, and nothing in between. */
 import * as three from '../vendor/three.js';
+import { createBlocks } from './blocks.js';
 import { hasRoom, marginsFor } from './labels.js';
 
 /** The bundle has no types. */
 const {
-  BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, GLTFLoader, Group, HemisphereLight, Mesh, MeshBasicMaterial, NeutralToneMapping,
+  BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, GLTFLoader, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, NeutralToneMapping,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, PMREMGenerator, Raycaster, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
 } = /** @type {any} */ (three);
@@ -13,15 +14,19 @@ const BACKGROUND = new Color('#2a3027');
 const GOLD = new Color('#e2bd72');
 /** How much of the background's color a part takes on when another one is picked out. */
 const DIMMED = 0.72;
-/** The view looks down from 30 degrees above the horizon, like the drawn models. */
+/** The view looks down from 30 degrees above the horizon. */
 const DEPTH_TO_SCREEN = 0.5;
 const HEIGHT_TO_SCREEN = Math.sqrt(3) / 2;
 const FAR = 200;
+/** Where a vertex is, for a mesh of its own or one copy out of many. */
+const PLACED = '\n#ifdef USE_INSTANCING\n vec4 placed = instanceMatrix * vec4(position, 1.0);\n#else\n vec4 placed = vec4(position, 1.0);\n#endif\n';
 const SHADOW_SIZE = 256;
 const SHADOW_DARKNESS = 0.62;
 /** The part map is this much coarser than the page, and each part is drawn a little larger in it. */
 const CELL = 3;
 const GROW = 2;
+/** Stands for every part at once, where one mesh holds them all. */
+const BLOCKS = -2;
 
 /** Evenly spread directions. The furthest vertices along these stand in for a whole part when it's measured. */
 const DIRECTIONS = Array.from({ length: 90 }, (_, i) => {
@@ -31,26 +36,60 @@ const DIRECTIONS = Array.from({ length: 90 }, (_, i) => {
   return new Vector3(across * Math.cos(angle), up, across * Math.sin(angle));
 });
 
-/** @param {any} thing @returns {any[]} */
+/** The furthest vertices of one shape. Copies of it are never turned, so they share these. @param {any} geometry @returns {any[]} */
+function extremes(geometry) {
+  if (!geometry.userData.extremes) {
+    const position = geometry.attributes.position;
+    const point = new Vector3();
+    const best = DIRECTIONS.map(() => ({ reach: -Infinity, at: 0 }));
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i);
+      DIRECTIONS.forEach((direction, d) => {
+        const reach = point.dot(direction);
+        if (reach > best[d].reach) best[d] = { reach, at: i };
+      });
+    }
+    geometry.userData.extremes = [...new Set(best.map(({ at }) => at))].map((i) => new Vector3().fromBufferAttribute(position, i));
+  }
+  return geometry.userData.extremes;
+}
+
+/** The same for a whole part, without the part's own position, which the slider changes. @param {any} thing @returns {any[]} */
 function outermost(thing) {
-  const point = new Vector3();
   const best = DIRECTIONS.map(() => ({ reach: -Infinity, at: new Vector3() }));
   thing.updateWorldMatrix(true, true);
   const toThing = thing.matrixWorld.clone().invert();
   thing.traverse((mesh) => {
-    const position = mesh.geometry?.attributes.position;
-    if (!position) return;
+    if (!mesh.isMesh) return;
     const place = toThing.clone().multiply(mesh.matrixWorld);
-    for (let i = 0; i < position.count; i++) {
-      point.fromBufferAttribute(position, i).applyMatrix4(place);
+    for (const corner of extremes(mesh.geometry)) {
+      const point = corner.clone().applyMatrix4(place);
       DIRECTIONS.forEach((direction, d) => {
         const reach = point.dot(direction);
-        if (reach > best[d].reach) { best[d].reach = reach; best[d].at.copy(point); }
+        if (reach > best[d].reach) best[d] = { reach, at: point };
       });
     }
   });
-  // Back into the model's space, but without the part's own position, which the slider changes.
-  return [...new Map(best.map(({ at }) => [at.toArray().join(), at])).values()].map((at) => at.clone().multiply(thing.scale));
+  return [...new Set(best.map(({ at }) => at))].map((at) => at.clone().multiply(thing.scale));
+}
+
+/** A part made of repeated pieces, like 67 switches, becomes one mesh for each kind of piece. @param {any} thing */
+function gatherCopies(thing) {
+  /** @type {Map<string, any[]>} */
+  const kinds = new Map();
+  thing.updateWorldMatrix(true, true);
+  thing.traverse((mesh) => {
+    if (mesh.isMesh && mesh !== thing) kinds.set(mesh.geometry.uuid, [...(kinds.get(mesh.geometry.uuid) ?? []), mesh]);
+  });
+  if (![...kinds.values()].some((copies) => copies.length > 1)) return;
+  const toThing = thing.matrixWorld.clone().invert();
+  const gathered = [...kinds.values()].map((copies) => {
+    const mesh = new InstancedMesh(copies[0].geometry, copies[0].material, copies.length);
+    copies.forEach((copy, i) => mesh.setMatrixAt(i, toThing.clone().multiply(copy.matrixWorld)));
+    return mesh;
+  });
+  thing.clear();
+  thing.add(...gathered);
 }
 
 /** A room of soft panels. It's only ever seen as reflections. */
@@ -78,7 +117,7 @@ function createGroundShadow(renderer) {
   const silhouette = new ShaderMaterial({
     side: 2,
     uniforms: { ceiling: { value: 1 } },
-    vertexShader: 'uniform float ceiling; varying float up; void main() { vec4 p = modelMatrix * vec4(position, 1.0); up = p.y / ceiling; gl_Position = projectionMatrix * viewMatrix * p; }',
+    vertexShader: `uniform float ceiling; varying float up; void main() { ${PLACED} vec4 p = modelMatrix * placed; up = p.y / ceiling; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: 'varying float up; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, clamp(1.0 - up, 0.0, 1.0)); }',
   });
   const blur = new ShaderMaterial({
@@ -143,16 +182,25 @@ function createGroundShadow(renderer) {
 function createPartMap(renderer) {
   const target = new WebGLRenderTarget(1, 1);
   const grow = { value: new Vector2() };
-  /** @type {Map<number, any>} */
+  /** One for each part, and one for blocks, which carry their part's number themselves. @type {Map<number, any>} */
   const materials = new Map();
   const materialFor = (part) => {
     if (!materials.has(part)) {
       materials.set(part, new ShaderMaterial({
         side: 2,
+        defines: part === BLOCKS ? { BLOCKS: 1 } : {},
         uniforms: { part: { value: (part + 1) / 255 }, grow },
-        vertexShader: `uniform vec2 grow; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vertexShader: `uniform vec2 grow; uniform float part; varying float shade;
+#ifdef BLOCKS
+ attribute float blockPart;
+#endif
+        void main() { ${PLACED} gl_Position = projectionMatrix * modelViewMatrix * placed; shade = part;
+#ifdef BLOCKS
+ shade = (blockPart + 1.0) / 255.0;
+#endif
+         
           vec2 out_ = (projectionMatrix * modelViewMatrix * vec4(normal, 0.0)).xy; gl_Position.xy += length(out_) > 0.0 ? normalize(out_) * grow : vec2(0.0); }`,
-        fragmentShader: 'uniform float part; void main() { gl_FragColor = vec4(part, 0.0, 0.0, 1.0); }',
+        fragmentShader: 'varying float shade; void main() { gl_FragColor = vec4(shade, 0.0, 0.0, 1.0); }',
       }));
     }
     return materials.get(part);
@@ -216,6 +264,7 @@ export function createScene(canvas, onRestored) {
   const waiting = new Map();
   /** @type {Map<string, any>} */
   const loaded = new Map();
+  const blocks = createBlocks();
   let shown = '';
   /** @type {{ left: number, top: number, scale: number }} */
   let view = { left: 0, top: 0, scale: 1 };
@@ -225,19 +274,21 @@ export function createScene(canvas, onRestored) {
   function prepare(gltf, model) {
     const root = gltf.scene;
     const pieces = root.children.map((thing) => {
-      const { part, apart, during } = thing.userData;
+      const { part, apart, during, press = [0, 0] } = thing.userData;
+      const outer = outermost(thing);
+      gatherCopies(thing);
       const meshes = [];
       thing.traverse((mesh) => {
         if (!mesh.isMesh) return;
         // Each part gets its own materials, so it can be dimmed alone.
         mesh.material = mesh.material.clone();
-        mesh.userData = { color: mesh.material.color.clone(), metalness: mesh.material.metalness, part: model.parts.findIndex(({ name }) => name === part) };
+        mesh.userData = { color: mesh.material.color.clone(), metalness: mesh.material.metalness, part: model.parts.indexOf(part) };
         mesh.castShadow = mesh.receiveShadow = true;
         meshes.push(mesh);
       });
       // Blender's z points up. Here y does.
       const travel = new Vector3(apart[0], apart[2], -apart[1]);
-      return { thing, meshes, part: model.parts.findIndex(({ name }) => name === part), home: thing.position.clone(), travel, during, outer: outermost(thing) };
+      return { thing, meshes, part: model.parts.indexOf(part), home: thing.position.clone(), scale: thing.scale.x, travel, during, press, outer };
     });
     const place = (piece, amount) => {
       const [from, to] = piece.during;
@@ -246,29 +297,42 @@ export function createScene(canvas, onRestored) {
     return { root, pieces, place };
   }
 
-  /** Where everything is on screen before scaling: right, down and up from the model's middle. */
-  function measure(model, yaw, amount) {
+  /** Where some points are on screen before scaling: right, down and up from the model's middle. @param {any[]} points @param {number} yaw */
+  function flatten(points, yaw) {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
-    return model.pieces.map((piece) => {
-      const at = model.place(piece, amount);
-      return piece.outer.map((point) => {
-        const x = point.x + at.x;
-        const z = point.z + at.z;
-        return [x * cos - z * sin, (x * sin + z * cos) * DEPTH_TO_SCREEN - (point.y + at.y) * HEIGHT_TO_SCREEN];
-      });
-    });
+    return points.map(({ x, y, z }) => [x * cos - z * sin, (x * sin + z * cos) * DEPTH_TO_SCREEN - y * HEIGHT_TO_SCREEN]);
   }
   const boundsOf = (points) => {
-    const xs = points.flat().map((p) => p[0]);
-    const ys = points.flat().map((p) => p[1]);
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   };
+
+  /** The outermost points of a model from Blender. */
+  const outerPoints = (model, amount) => model.pieces.flatMap((piece) => piece.outer.map((point) => point.clone().add(model.place(piece, amount))));
+
+  /** Move and tint the parts of a model from Blender. `pressed` is how far something springy is pushed in, from 0 to 1. */
+  function arrange(model, { apart, highlighted, pressed }) {
+    for (const piece of model.pieces) {
+      const [shift, squeeze] = piece.press;
+      piece.thing.position.copy(model.place(piece, apart));
+      piece.thing.position.x += shift * pressed;
+      piece.thing.scale.x = piece.scale * (1 - squeeze * pressed);
+      const dimmed = highlighted >= 0 && highlighted !== piece.part;
+      for (const { material, userData } of piece.meshes) {
+        material.color.copy(userData.color).lerp(BACKGROUND, dimmed ? DIMMED : 0);
+        material.metalness = dimmed ? 0 : userData.metalness;
+        material.emissive.copy(GOLD).multiplyScalar(highlighted === piece.part ? 0.14 : 0);
+      }
+    }
+  }
 
   return {
     /** @param {Model} model @returns {Promise<void>} */
     async load(model) {
-      const { file = '' } = model;
+      const { file } = model;
+      if (!file) return;
       if (!waiting.has(file)) waiting.set(file, loader.loadAsync(file).then((gltf) => loaded.set(file, prepare(gltf, model))));
       try {
         await waiting.get(file);
@@ -277,50 +341,49 @@ export function createScene(canvas, onRestored) {
         throw error;
       }
     },
+    clear() { renderer.clear(); },
     /**
-     * @param {{ model: Model, yaw: number, apart: number, highlighted: number, width: number, height: number }} options
-     * @returns {PartMap | null} which part is seen where, or null while the model is still loading or names don't fit
+     * @param {{ model: Model, yaw: number, apart: number, highlighted: number, pressed: number, lightLevel: number, instant: boolean, now: number, width: number, height: number }} options
+     * @returns {{ map: PartMap | null, lights: XY[], moving: boolean }} which part is seen where, if names fit; where the lights are; and whether blocks are still moving
      */
-    draw({ model: settings, yaw, apart, highlighted, width, height }) {
-      const model = loaded.get(settings.file ?? '');
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      renderer.setPixelRatio(ratio);
+    draw({ model: settings, yaw, apart, highlighted, pressed, lightLevel, instant, now, width, height }) {
+      const model = settings.file ? loaded.get(settings.file) : null;
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.setSize(width, height, false);
-      if (!model) { renderer.clear(); return null; }
-      if (shown !== settings.file) {
+      if (settings.file && !model) { renderer.clear(); return { map: null, lights: [], moving: false }; }
+      const name = settings.file ?? 'blocks';
+      if (shown !== name) {
         turntable.clear();
-        turntable.add(model.root);
-        shown = settings.file ?? '';
+        turntable.add(model ? model.root : blocks.root);
+        // The blocks only fly between versions, not in from another tab.
+        if (!model) blocks.show(settings, now, true);
+        shown = name;
       }
-      for (const piece of model.pieces) {
-        piece.thing.position.copy(model.place(piece, apart));
-        const dimmed = highlighted >= 0 && highlighted !== piece.part;
-        for (const { material, userData } of piece.meshes) {
-          material.color.copy(userData.color).lerp(BACKGROUND, dimmed ? DIMMED : 0);
-          material.metalness = dimmed ? 0 : userData.metalness;
-          material.emissive.copy(GOLD).multiplyScalar(highlighted === piece.part ? 0.14 : 0);
-        }
+      if (model) arrange(model, { apart, highlighted, pressed });
+      else {
+        blocks.show(settings, now, instant);
+        blocks.update({ apart, highlighted, lightLevel, now });
       }
       turntable.rotation.y = -yaw;
 
       // Sized for the opening angle, and smaller only where a turn would push it out of the frame.
-      const labels = marginsFor(settings, width);
-      const fit = [settings.yaw, yaw].map((angle) => {
-        const { left, right, top, bottom } = boundsOf(measure(model, angle, 1));
-        return Math.min((width - labels.before - labels.after - 24) / (right - left), (height - 44) / (bottom - top));
-      });
-      const scale = Math.min(...fit);
-      const points = measure(model, yaw, apart);
-      const bounds = boundsOf(points);
-      const originX = labels.before + (width - labels.before - labels.after) / 2 - (scale * (bounds.left + bounds.right)) / 2;
-      const originY = height / 2 - (scale * (bounds.top + bounds.bottom)) / 2;
+      const margin = marginsFor(width);
+      const wholes = model ? [outerPoints(model, 1)] : blocks.wholes();
+      const scale = Math.min(...wholes.flatMap((points) => [settings.yaw, yaw].map((angle) => {
+        const { left, right, top, bottom } = boundsOf(flatten(points, angle));
+        return Math.min((width - margin * 2 - 24) / (right - left), (height - 44) / (bottom - top));
+      })));
+      const frame = (points) => {
+        const { left, right, top, bottom } = boundsOf(flatten(points, yaw));
+        return { x: (left + right) / 2, y: (top + bottom) / 2, reach: Math.max(...points.map(({ x, z }) => Math.hypot(x, z))), tall: Math.max(...points.map(({ y }) => y)) };
+      };
+      const { x, y, reach, tall } = model ? frame(outerPoints(model, apart)) : blocks.blend(frame, apart, now);
+      const originX = width / 2 - scale * x;
+      const originY = height / 2 - scale * y;
       Object.assign(camera, { left: -originX / scale, right: (width - originX) / scale, top: originY / scale, bottom: (originY - height) / scale });
       camera.updateProjectionMatrix();
       view = { left: originX, top: originY, scale };
 
-      const outer = model.pieces.flatMap((piece) => piece.outer.map((point) => point.clone().add(model.place(piece, apart))));
-      const reach = Math.max(...outer.map((point) => Math.hypot(point.x, point.z)));
-      const tall = Math.max(...outer.map((point) => point.y));
       sun.position.set(-0.42, 0.86, 0.34).multiplyScalar(60).add(sun.target.position.set(0, tall / 2, 0));
       const radius = Math.hypot(reach, tall / 2);
       Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 60 - radius, far: 60 + radius });
@@ -330,11 +393,14 @@ export function createScene(canvas, onRestored) {
       shadow.update(scene, reach * 1.35, reach);
       renderer.render(scene, camera);
 
-      if (!hasRoom(width)) return null;
+      const moving = !model && blocks.moving(now);
+      const lights = model ? [] : flatten(blocks.lights(), yaw).map(([right, down]) => /** @type {XY} */ ([originX + right * scale, originY + down * scale]));
+      // Names wait until the blocks have landed.
+      if (!hasRoom(width) || moving) return { map: null, lights, moving };
       shadow.ground.visible = false;
-      const map = readPartMap(scene, camera, model.pieces, width, height);
+      const map = readPartMap(scene, camera, model ? model.pieces : [{ meshes: blocks.meshes, part: BLOCKS }], width, height);
       shadow.ground.visible = true;
-      return map;
+      return { map, lights, moving };
     },
     /** The part at a spot on the canvas, or -1. @param {number} x @param {number} y */
     pick(x, y) {
@@ -343,7 +409,8 @@ export function createScene(canvas, onRestored) {
         ((view.top - y) / view.scale - camera.bottom) / (camera.top - camera.bottom) * 2 - 1,
       );
       raycaster.setFromCamera(at, camera);
-      return raycaster.intersectObject(turntable, true)[0]?.object.userData.part ?? -1;
+      const hit = raycaster.intersectObject(turntable, true)[0];
+      return hit?.object.userData.part ?? (hit ? blocks.partOf(hit) : -1);
     },
   };
 }

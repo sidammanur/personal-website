@@ -23,6 +23,12 @@ FINISHES = {
     'steel': ('#B9B6B1', 0.34, 0.9),
     'brick plastic': ('#B4503A', 0.42, 0),
     'battery wrap': ('#D9AE58', 0.4, 0),
+    'gold cap': ('#E2BD72', 0.45, 0),
+    'foam': ('#4A4245', 0.95, 0),
+    'plate metal': ('#E2BD72', 0.42, 0.55),
+    'tape': ('#D8C49C', 0.75, 0),
+    'darker tape': ('#CBB58A', 0.75, 0),
+    'inside': ('#4E3042', 0.6, 0),
     'red wire': ('#C2432F', 0.5, 0),
     'pale wood': ('#C79A66', 0.45, 0),
     'dark wood': ('#5C3A2A', 0.6, 0),
@@ -143,6 +149,24 @@ def part(thing, name, apart, during=(0, 1)):
     thing['apart'] = [float(v) for v in apart]
     thing['during'] = [float(v) for v in during]
     return thing
+
+
+def group(name, apart, pieces, during=(0, 1)):
+    """A part made of repeated pieces: (thing, places) pairs. Every copy shares one mesh, so the file only stores it once."""
+    parent = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(parent)
+    parent['part'] = name
+    parent['apart'] = [float(v) for v in apart]
+    parent['during'] = [float(v) for v in during]
+    for thing, places in pieces:
+        apply(thing)
+        for index, place in enumerate(places):
+            copy = thing if index == 0 else bpy.data.objects.new(thing.name, thing.data)
+            if index:
+                bpy.context.collection.objects.link(copy)
+            copy.location = place
+            copy.parent = parent
+    return parent
 
 
 def rounded_outline(points, radius, steps=6):
@@ -337,4 +361,29 @@ def start():
 
 def report():
     for thing in bpy.data.objects:
+        if thing.type != 'MESH' or (thing.data.users > 1 and thing != next(o for o in bpy.data.objects if o.data == thing.data)):
+            continue
         print('PART', thing.name, sum(len(p.vertices) - 2 for p in thing.data.polygons), [round(v, 2) for v in thing.location], [round(v, 2) for v in thing.dimensions])
+
+
+def ribbon(path, wide, thick, material, name='ribbon'):
+    """A bent metal strip along points in the X-Z plane, as wide as asked across Y."""
+    bm = bmesh.new()
+    points = [Vector(p) for p in path]
+    corner = min(thick, wide) * 0.35
+    shape = rounded_outline([(-wide / 2, -thick / 2), (wide / 2, -thick / 2), (wide / 2, thick / 2), (-wide / 2, thick / 2)], corner, 2)
+    rings = []
+    for i, point in enumerate(points):
+        way = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        out = Vector((-way.y, way.x))
+        rings.append([bm.verts.new((point.x + out.x * b, a, point.y + out.y * b)) for a, b in shape])
+    count = len(shape)
+    for low, high in zip(rings, rings[1:]):
+        for i in range(count):
+            bm.faces.new((low[i], low[(i + 1) % count], high[(i + 1) % count], high[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    thing = add(bm, name, material)
+    thing.data.set_sharp_from_angle(angle=math.radians(50))
+    return thing

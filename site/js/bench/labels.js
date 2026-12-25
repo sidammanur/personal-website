@@ -1,64 +1,14 @@
 /** The names beside a model's parts, with their leader lines. They're real HTML over the canvas, so they can be focused. */
 
 const SVG = 'http://www.w3.org/2000/svg';
-const LINE = 24;
 /** Narrower than this, there's no room for names, so the text under the model lists the parts instead. */
 const LEAST_WIDTH = 560;
 
 /** @param {number} width */
 export const hasRoom = (width) => width > LEAST_WIDTH;
 
-/** The space names need on each side of a model. @param {{ file?: string, alongX?: boolean }} model @param {number} width */
-export const marginsFor = (model, width) => {
-  if (!hasRoom(width)) return { before: 0, after: 0 };
-  if (model.file) return { before: 96, after: 96 };
-  return { before: 0, after: model.alongX ? 0 : 160 };
-};
-
-/**
- * Where each name and its line go.
- * @param {{ alongX?: boolean }} model
- * @param {ModelTag[]} tags where the parts are on screen
- * @param {{ width: number, height: number, measure: (name: string) => number }} view
- * @returns {PlacedLabel[]}
- */
-export function placeLabels(model, tags, { width, height, measure }) {
-  return model.alongX ? aboveAndBelow() : column();
-
-  /** Alternate below and above, left to right. @returns {PlacedLabel[]} */
-  function aboveAndBelow() {
-    /** @type {{ x: number, y: number, half: number }[]} */
-    const taken = [];
-    return [...tags].sort((a, b) => a.left - b.left).map((tag, i) => {
-      const above = i % 2;
-      const x = (tag.left + tag.right) / 2;
-      const half = measure(tag.name) / 2;
-      const textX = Math.max(half + 2, Math.min(width - half - 2, x));
-      const start = Math.max(12, Math.min(height - 12, above ? tag.top - 28 : tag.bottom + 30));
-      // Turned end on, the parts bunch up. Move a name further out until it's clear of the others, or inwards if there's no room.
-      const isFree = (y) => y >= 12 && y <= height - 12
-        && taken.every((other) => Math.abs(other.y - y) >= LINE || Math.abs(other.x - textX) >= other.half + half + 12);
-      const out = above ? -1 : 1;
-      const steps = Array.from({ length: Math.ceil(height / 4) }, (_, step) => step * 4);
-      const y = [...steps.map((d) => start + out * d), ...steps.map((d) => start - out * d)].find(isFree) ?? start;
-      taken.push({ x: textX, y, half });
-      return { part: tag.part, from: [x, above ? tag.top - 4 : tag.bottom + 4], to: [textX, above ? y + 11 : y - 11], x: textX, y, align: 'centre' };
-    });
-  }
-
-  /** One column to the right of everything. @returns {PlacedLabel[]} */
-  function column() {
-    const x = Math.min(width - 150, Math.max(...tags.map((tag) => tag.right)) + 22);
-    let y = -Infinity;
-    const placed = [...tags].sort((a, b) => a.rightY - b.rightY).map((tag) => {
-      y = Math.max(tag.rightY, y + LINE);
-      return { tag, y };
-    });
-    const overflow = Math.max(0, y - (height - 14));
-    return placed.map((item) => (
-      { part: item.tag.part, from: [item.tag.right + 4, item.tag.rightY], to: [x - 8, item.y - overflow], x, y: item.y - overflow, align: 'left' }));
-  }
-}
+/** The space names need on each side of a model. @param {number} width */
+export const marginsFor = (width) => (hasRoom(width) ? 96 : 0);
 
 /** How long a line is at least, how tall a name is, and the clear space around it. */
 const REACH = 26;
@@ -74,7 +24,7 @@ function cross(a, b, c, d) {
 }
 
 /**
- * Names for a 3D model. Each goes in empty space beside its part, and no line crosses another part, name or line.
+ * Where each name and its line go. Each goes in empty space beside its part, and no line crosses another part, name or line.
  * A part that's boxed in on every side gets no name until it can be reached.
  * @param {string[]} names
  * @param {PartMap} map which part is seen at each spot
@@ -142,7 +92,7 @@ export function placeAround(names, map, { width, height, measure, before = new M
       const to = sideways ? [x - way[0] * (half + 6), y] : [x, y - way[1] * (TALL / 2)];
       const cost = Math.hypot(to[0] - at[0], to[1] - at[1]) + Math.abs(slide) * 0.6 + (sideways ? 0 : 24)
         + Math.hypot(at[0] - middle[0], at[1] - middle[1]) * 0.12 + (last ? Math.hypot(x - last.x, y - last.y) * 0.35 : 0);
-      return [{ part, from: at, to, x, y, align: /** @type {const} */ ('centre'), box: box(), cost }];
+      return [{ part, from: at, to, x, y, box: box(), cost }];
     })).sort((a, b) => a.cost - b.cost);
   });
 
@@ -184,7 +134,7 @@ export function createLabels(root, onPoint) {
   let names = [];
   /** @type {SVGLineElement[]} */
   let leaders = [];
-  /** Where a 3D model's names are now. @type {Map<number, PlacedLabel>} */
+  /** Where the names are now. @type {Map<number, PlacedLabel>} */
   let around = new Map();
 
   return {
@@ -206,30 +156,24 @@ export function createLabels(root, onPoint) {
       root.replaceChildren(lines, ...names);
     },
     hide() { root.hidden = true; },
-    /**
-     * @param {{ alongX?: boolean }} model @param {ModelTag[]} tags
-     * @param {{ width: number, height: number, apart: number, highlighted: number, map?: PartMap | null }} view a 3D model has a map instead of tags
-     */
-    place(model, tags, view) {
+    /** @param {{ width: number, height: number, apart: number, highlighted: number, map: PartMap | null }} view */
+    place(view) {
       // Names fade in once the parts have room between them.
-      const opacity = (tags.length || view.map) && hasRoom(view.width) ? Math.max(0, Math.min(1, (view.apart - 0.35) / 0.4)) : 0;
+      const opacity = view.map ? Math.max(0, Math.min(1, (view.apart - 0.35) / 0.4)) : 0;
       root.hidden = opacity === 0;
-      if (!opacity) return;
+      if (!opacity || !view.map) return;
       root.style.opacity = String(opacity);
       ruler.font = "500 17px 'Familjen Grotesk', sans-serif";
       const measure = (name) => ruler.measureText(name).width;
-      const placed = view.map
-        ? placeAround(names.map((name) => name.textContent ?? ''), view.map, { ...view, measure, before: around })
-        : placeLabels(model, tags, { ...view, measure });
-      if (view.map) around = new Map(placed.map((label) => [label.part, label]));
+      const placed = placeAround(names.map((name) => name.textContent ?? ''), view.map, { ...view, measure, before: around });
+      around = new Map(placed.map((label) => [label.part, label]));
       const shown = new Set(placed.map(({ part }) => part));
       names.forEach((name, part) => { name.hidden = !shown.has(part); leaders[part].classList.toggle('gone', name.hidden); });
-      for (const { part, from, to, x, y, align } of placed) {
+      for (const { part, from, to, x, y } of placed) {
         const name = names[part];
         const dimmed = view.highlighted >= 0 && view.highlighted !== part;
         name.style.left = `${x}px`;
         name.style.top = `${y}px`;
-        name.dataset.align = align;
         name.classList.toggle('dimmed', dimmed);
         name.classList.toggle('lit', view.highlighted === part);
         leaders[part].classList.toggle('dimmed', dimmed);
