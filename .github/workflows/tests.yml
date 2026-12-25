@@ -10,8 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  # Vercel's Deployment Check looks for this job by name, so renaming it means picking it again there.
-  site-tests:
+  code:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,5 +19,32 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit firefox
-      - run: npm test
+      - run: npm run check
+      - run: npm run test:unit
+
+  # The Linux machines have no WebGL in Firefox and draw the 3D models too slowly, so these run on Macs.
+  browser:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install ${{ matrix.browser }}
+      - run: npm run test:browser -- --project=${{ matrix.browser }}
+
+  # Vercel's Deployment Check looks for this job by name, so renaming it means picking it again there.
+  site-tests:
+    needs: [code, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Everything above passed
+        run: test "${{ needs.code.result }} ${{ needs.browser.result }}" = "success success"
