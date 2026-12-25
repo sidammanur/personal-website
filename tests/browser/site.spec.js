@@ -966,26 +966,53 @@ test('the chip stops moving when paused, still lights up, and starts again', asy
   expect(await moves()).toBe(true);
 });
 
-test('the frame fields block opens the repo, and pointing at it moves no wire', async ({ page }) => {
+test('the frame fields block opens the repo', async ({ page }) => {
+  await ready(page);
+  await expect(page.locator('.chip-block').nth(2)).toHaveAttribute('href', 'https://github.com/sidammanur/3DFrameFieldVisualization');
+});
+
+test('a wire swings like a string when pointed at, then settles, and holds still when paused', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await ready(page);
-  const block = page.locator('.chip-block').nth(2);
-  await expect(block).toHaveAttribute('href', 'https://github.com/sidammanur/3DFrameFieldVisualization');
-  // Only wires are drawn with round ends. Collect the shape of each one while it's pointed at.
+  // Only wires are drawn with round ends. This measures how far each one strays from a straight line.
   await page.evaluate(() => {
     const { prototype } = CanvasRenderingContext2D;
     const { beginPath, moveTo, lineTo, stroke } = prototype;
     let shape = [];
-    window.wires = new Set();
+    window.furthest = 0;
     window.strokes = 0;
     prototype.beginPath = function begin() { shape = []; return beginPath.call(this); };
-    prototype.moveTo = function move(x, y) { shape.push(x, y); return moveTo.call(this, x, y); };
-    prototype.lineTo = function line(x, y) { shape.push(x, y); return lineTo.call(this, x, y); };
-    prototype.stroke = function draw() { if (this.lineCap === 'round') { window.strokes++; window.wires.add(shape.join()); } return stroke.call(this); };
+    prototype.moveTo = function move(x, y) { shape.push([x, y]); return moveTo.call(this, x, y); };
+    prototype.lineTo = function line(x, y) { shape.push([x, y]); return lineTo.call(this, x, y); };
+    prototype.stroke = function draw() {
+      if (this.lineCap === 'round') {
+        window.strokes++;
+        // The first run is level, so any height it gains is swing.
+        const level = shape.filter(([x]) => x < shape[0][0] + 40);
+        window.furthest = Math.max(window.furthest, ...level.map(([, y]) => Math.abs(y - shape[0][1])));
+      }
+      return stroke.call(this);
+    };
   });
-  await block.hover();
-  await expect.poll(() => page.evaluate(() => window.strokes)).toBeGreaterThan(30);
-  expect(await page.evaluate(() => window.wires.size)).toBe(6);
+  const swing = async (frames) => {
+    await page.evaluate(() => { window.furthest = 0; window.strokes = 0; });
+    await expect.poll(() => page.evaluate(() => window.strokes)).toBeGreaterThan(frames * 6);
+    return page.evaluate(() => window.furthest);
+  };
+  await page.mouse.move(2, 2);
+  expect(await swing(20)).toBeLessThan(0.6);
+  const row = await page.locator('[data-wire="2"]').boundingBox();
+  await page.evaluate(() => { window.furthest = 0; });
+  await page.mouse.move(row.x + 20, row.y + 10);
+  await expect.poll(() => page.evaluate(() => window.furthest)).toBeGreaterThan(1.5);
+  await swing(150);
+  expect(await swing(20)).toBeLessThan(0.7);
+  await page.locator('#motion').click();
+  await drawn(page);
+  await page.evaluate(() => { window.furthest = 0; });
+  await page.mouse.move(row.x + 20, row.y + 10);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.furthest)).toBe(0);
 });
 
 test('with reduced motion there is no pause button', async ({ page }) => {

@@ -78,6 +78,7 @@ export function startChip(reducedMotion) {
     for (const jump of layout.jumps) jump.heat = still ? 0 : jump.heat * 0.93;
     warm(layout.wires, still);
     warm(layout.blocks, still);
+    for (const wire of layout.wires) wire.swing *= 0.965;
     drawChip(prepareCanvas(canvas, intro.clientWidth, intro.clientHeight), layout, now / 1000, still);
   }
 
@@ -99,6 +100,7 @@ export function startChip(reducedMotion) {
   function light(index) {
     if (index === active) return;
     active = index;
+    if (layout.wires[index]) layout.wires[index].swing = 1;
     sound.point(index);
     wake();
   }

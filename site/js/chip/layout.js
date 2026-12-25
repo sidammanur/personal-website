@@ -64,7 +64,7 @@ function routeWires(blocks, { chip, lineEnds }) {
     const endY = Math.round(block.y + block.height / 2);
     const channel = endY >= startY ? i : blocks.length - 1 - i;
     const x = chip.x - GRID - channel * WIRE_SPACING;
-    return { points: [[lineEnds[i].x + WIRE_START, startY], [x, startY], [x, endY], [block.x, endY]], heat: 0 };
+    return { points: [[lineEnds[i].x + WIRE_START, startY], [x, startY], [x, endY], [block.x, endY]], heat: 0, swing: 0, phase: i * 1.7 };
   });
 }
 

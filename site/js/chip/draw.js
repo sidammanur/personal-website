@@ -25,7 +25,7 @@ export function drawChip(context, layout, time, still) {
   drawNodes(context, layout.traces);
   drawBody(context, layout);
   drawCells(context, layout.cells, time, still);
-  for (const wire of layout.wires) drawWire(context, wire);
+  for (const wire of layout.wires) drawWire(context, wire, time, still);
   drawBlocks(context, layout);
 }
 
@@ -156,13 +156,28 @@ function drawCells(context, cells, time, still) {
   }
 }
 
-function drawWire(context, wire) {
+/** A wire swings like a string: each straight run bows sideways, still at both ends. */
+function drawWire(context, wire, time, still) {
+  const swing = still ? 0 : 0.55 + wire.swing * 5;
   const color = wire.heat > 0.4 ? LIT : GOLD;
   context.strokeStyle = context.fillStyle = color;
   context.globalAlpha = 0.75 + 0.25 * wire.heat;
   context.lineWidth = 1.3 + wire.heat * 1.2;
   context.lineCap = 'round';
-  path(context, wire.points);
+  context.beginPath();
+  context.moveTo(...wire.points[0]);
+  wire.points.slice(1).forEach(([x1, y1], i) => {
+    const [x0, y0] = wire.points[i];
+    const length = Math.abs(x1 - x0) + Math.abs(y1 - y0);
+    const pieces = Math.max(1, Math.round(length / 5));
+    const upright = x0 === x1;
+    const reach = swing * Math.min(1, length / 34) * Math.sin(time * 52 + wire.phase + i + 1);
+    for (let piece = 1; piece <= pieces; piece++) {
+      const along = piece / pieces;
+      const bow = Math.sin(Math.PI * along) * reach;
+      context.lineTo(x0 + (x1 - x0) * along + (upright ? bow : 0), y0 + (y1 - y0) * along + (upright ? 0 : bow));
+    }
+  });
   context.stroke();
   context.globalAlpha = 1;
   context.beginPath();
