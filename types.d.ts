@@ -31,7 +31,7 @@ interface Wire { points: XY[]; heat: number; swing: number; phase: number }
 interface ChipBlock extends Box { name: string; color: string; heat: number }
 interface ChipScene {
   width: number; height: number; chip: { x: number; y: number; size: number }; text: Box;
-  captionBottom: number; lineEnds: { x: number; y: number }[];
+  buttonsBottom: number; lineEnds: { x: number; y: number }[];
 }
 interface Pulse { trace: number; at: number; direction: 1 | -1; time: number; hops: number; seen: Set<number> }
 

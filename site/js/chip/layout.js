@@ -17,7 +17,7 @@ const RIGHT = 0;
 const UP = 3;
 const DIRECTIONS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const PIN_LENGTH = 9;
-/** Space kept clear around the chip and its caption. */
+/** Space kept clear around the chip and its buttons. */
 const CHIP_MARGIN = 14;
 const WIRE_SPACING = 8;
 const WIRE_START = 14;
@@ -82,7 +82,7 @@ function layoutCells(area) {
   return cells;
 }
 
-function routeTraces({ width, height, chip, text, captionBottom }, wires) {
+function routeTraces({ width, height, chip, text, buttonsBottom }, wires) {
   const random = seededRandom(7);
   const columns = Math.ceil(width / GRID);
   const rows = Math.ceil(height / GRID);
@@ -98,7 +98,7 @@ function routeTraces({ width, height, chip, text, captionBottom }, wires) {
     for (let column = 0; column <= columns; column++) {
       const x = column * GRID;
       const y = row * GRID;
-      const inChip = x > chip.x - CHIP_MARGIN && x < chipRight + CHIP_MARGIN && y > chip.y - CHIP_MARGIN && y < captionBottom + CHIP_MARGIN;
+      const inChip = x > chip.x - CHIP_MARGIN && x < chipRight + CHIP_MARGIN && y > chip.y - CHIP_MARGIN && y < buttonsBottom + CHIP_MARGIN;
       const inWires = wires.length > 0 && x > text.x + text.width && x < chip.x && y > wiresTop && y < wiresBottom;
       if (inChip || inWires) used[idOf(column, row)] = 1;
     }

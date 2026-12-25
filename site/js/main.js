@@ -2,6 +2,7 @@
 import { startChip } from './chip/view.js';
 import { byId } from './canvas.js';
 import { startField } from './field/view.js';
+import { startPreviews } from './previews.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 /** @type {(ReturnType<typeof startField> & { onScreen: boolean })[]} */
@@ -35,6 +36,7 @@ function add(start) {
 }
 add(startChip);
 add(startField);
+startPreviews();
 
 // The models are further down and need the most code, so they're fetched when that section is close.
 const nearby = new IntersectionObserver((entries) => {

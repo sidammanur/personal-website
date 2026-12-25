@@ -1,7 +1,7 @@
 /** The mod bench on the page: tabs, slider, turning and highlighting. */
 import { byId, prepareCanvas } from '../canvas.js';
 import { drawModel } from './draw.js';
-import { createLabels, hasRoom, linkToPart } from './labels.js';
+import { createLabels, linkToPart } from './labels.js';
 import { MODELS } from './models.js';
 
 /** The ocean's edge lines, until a version is picked. */
@@ -155,7 +155,7 @@ export function startBench(reducedMotion) {
     solidCanvas.hidden = only || !model().file;
     /** @type {HTMLElement} */ (slider.parentElement).hidden = only;
     if (only) labels.hide();
-    bench.classList.toggle('has-labels', !only && hasRoom(stage.clientWidth));
+    bench.classList.toggle('picture-only', only);
   }
 
   function open() {
@@ -264,7 +264,6 @@ export function startBench(reducedMotion) {
   return {
     element: stage,
     layout() {
-      bench.classList.toggle('has-labels', still.hidden && hasRoom(stage.clientWidth));
       if (visible) { cancelAnimationFrame(frame); render(performance.now()); }
     },
     /** @param {boolean} now */

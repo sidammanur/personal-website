@@ -17,18 +17,18 @@ const test = base.extend({
 
 const LINKS = [
   'https://github.com/sidammanur', 'https://www.linkedin.com/in/siddharth-ammanur/',
-  'https://github.com/sidammanur/WoodGrain', 'https://sidammanur.github.io/CrashLens/',
+  'https://sidammanur.github.io/WoodGrain/', 'https://sidammanur.github.io/CrashLens/',
   'https://github.com/sidammanur/3DFrameFieldVisualization', 'https://tamuacpc.org/home',
 ];
 const ROWS = [
   'woodgrain: a wire router for chips that share a package, in rust and lean',
-  "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx, with richard huang and daniel deng",
+  "crashlens: turns a dashcam clip into a 3d replay and a fault estimate under texas traffic law. won mlh's best use of gemini api at hacktx",
   'a smart dashcam to go with it',
   'frame field visualization: smoothing frame fields on 3d meshes and finding where they break down, at the university of houston, 2024 to 2026',
   'junior officer, aggie competitive programming club. i write problems and plan the curriculum. 2026 to now',
   'president, seven lakes computer science club, 2025 to 2026',
   'president, seven lakes computer science honor society, 2025 to 2026',
-  'usaco gold, icpc regional qualifier, uil computer science state champion',
+  'usaco gold, icpc regional qualifier, 4x hackathon winner',
   'digital logic, verilog, and lean 4',
 ];
 const TABS = ['keyboard', 'mouse', 'guitar', 'bass', 'minecraft', 'mechanical pencil'];
@@ -276,10 +276,31 @@ test('bench: a mod is gold in the list and on the drawing, and each one lights t
   }
 });
 
+// Blocking a file is a failed request, so this one uses the plain test.
+base('nothing moves when the code for the models arrives', async ({ page }) => {
+  await page.route('**/bench/view.js', (route) => route.abort());
+  const heights = async () => {
+    /** @type {number[]} */
+    const found = [];
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('');
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('#mods').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      found.push(await page.evaluate(() => document.documentElement.scrollHeight));
+    }
+    return found;
+  };
+  const without = await heights();
+  await page.unroute('**/bench/view.js');
+  expect(await heights()).toEqual(without);
+});
+
 test('bench: the other parts are listed only where the drawing has no names', async ({ page }) => {
   await ready(page);
   await toBench(page);
-  for (const [width, labelled] of [[390, false], [940, false], [1440, true]]) {
+  for (const [width, labelled] of [[390, false], [600, false], [625, true], [820, true], [910, true], [925, false], [960, false], [970, true], [1440, true]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.locator('#stage').scrollIntoViewIfNeeded();
     await expect(page.locator('#labels')).toBeVisible({ visible: labelled, timeout: 5000 });
@@ -452,47 +473,140 @@ test('minecraft: the lights show only when apart, and go out near the pointer', 
 test('the cursor is a probe everywhere, except over text', async ({ page }) => {
   const cursorOf = (selector) => page.locator(selector).first().evaluate((element) => getComputedStyle(element).cursor);
   const uses = async (selector, image, fallback) => {
+    const at = image.startsWith('ring') ? 16 : 6;
     const found = await cursorOf(selector);
-    expect(found, selector).toMatch(new RegExp(`/img/cursors/${image}\\.png.* 6 6, ${fallback}$`));
+    expect(found, selector).toMatch(new RegExp(`/img/cursors/${image}\\.png.* ${at} ${at}, ${fallback}$`));
     return found;
   };
   await ready(page);
   await toBench(page);
   await uses('html', 'probe', 'auto');
   for (const selector of ['.lead', '.name', '[data-wire="0"]', '.blurb']) expect(await cursorOf(selector)).toBe('text');
-  for (const selector of ['.links a', '.chip-block', '#sound', '#optimize', '.parts button']) await uses(selector, 'probe-link', 'pointer');
-  for (const selector of ['.point', '#bench-canvas', '#apart']) await uses(selector, 'probe-drag', 'grab');
+  for (const selector of ['.links a', '.chip-block', '.row a', '#sound', '#optimize', '.parts button']) await uses(selector, 'probe-link', 'pointer');
+  for (const selector of ['.point', '#bench-canvas', '#apart']) await uses(selector, 'ring-open', 'grab');
   const point = page.locator('.point').first();
   await point.scrollIntoViewIfNeeded();
   const at = await centre(point);
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
-  await uses('.point', 'probe-dragging', 'grabbing');
+  await uses('.point', 'ring-closed', 'grabbing');
   await page.mouse.move(at.x + 40, at.y + 20, { steps: 3 });
-  await uses('.point', 'probe-dragging', 'grabbing');
+  await uses('.point', 'ring-closed', 'grabbing');
   await page.mouse.up();
-  await uses('.point', 'probe-drag', 'grab');
+  await uses('.point', 'ring-open', 'grab');
 });
 
-test("the cursor's hotspot is the tip of the probe", async ({ page }) => {
+test('the cursors point with the tip of the needle and the middle of the ring', async ({ page }) => {
   await ready(page);
-  for (const name of ['probe', 'probe-link', 'probe-drag', 'probe-dragging']) {
-    for (const scale of [1, 2]) {
-      const image = await page.evaluate(async (url) => {
-        const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext('2d');
-        context.drawImage(bitmap, 0, 0);
-        const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
-        const gold = [];
-        for (let y = 0; y < bitmap.height; y++) for (let x = 0; x < bitmap.width; x++) if (data[(y * bitmap.width + x) * 4] > 150 && data[(y * bitmap.width + x) * 4 + 3] > 200) gold.push([x, y]);
-        return { width: bitmap.width, height: bitmap.height, gold };
-      }, `/img/cursors/${name}${scale === 2 ? '@2x' : ''}.png`);
-      expect([image.width, image.height], name).toEqual([32 * scale, 32 * scale]);
-      // The pointed-at pixel is gold, and on the plain probe nothing gold sticks out past it.
-      expect(image.gold.some(([x, y]) => Math.floor(x / scale) === 6 && Math.floor(y / scale) === 6), `${name} ${scale}x`).toBe(true);
-      if (name === 'probe') expect(Math.min(...image.gold.map(([x, y]) => (x + y) / 2 / scale))).toBeGreaterThanOrEqual(6);
+  /** The solid gold pixels, in CSS pixels, and how see-through the pointed-at pixel is. */
+  const read = (name, scale) => page.evaluate(async ({ url, scale: by }) => {
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    const gold = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 150 && data[i + 3] > 230) gold.push([((i / 4) % bitmap.width + 0.5) / by, (Math.floor(i / 4 / bitmap.width) + 0.5) / by]);
     }
+    return { size: [bitmap.width, bitmap.height], gold, middle: data[(16.5 * by * bitmap.width + 16.5 * by) * 4 + 3] };
+  }, { url: `/img/cursors/${name}${scale === 2 ? '@2x' : ''}.png`, scale });
+  for (const scale of [1, 2]) {
+    for (const name of ['probe', 'probe-link']) {
+      const { size, gold } = await read(name, scale);
+      expect(size).toEqual([32 * scale, 32 * scale]);
+      expect(gold.some(([x, y]) => Math.floor(x) === 6 && Math.floor(y) === 6), `${name} ${scale}x`).toBe(true);
+    }
+    // Nothing of the plain needle is higher or further left than its tip, and it's about 24 pixels long.
+    const { gold } = await read('probe', scale);
+    expect(Math.min(...gold.map(([x]) => x))).toBeGreaterThan(5.4);
+    expect(Math.min(...gold.map(([, y]) => y))).toBeGreaterThan(5.4);
+    const length = Math.max(...gold.map(([x, y]) => Math.hypot(x - 6.5, y - 6.5)));
+    expect(length).toBeGreaterThan(21);
+    expect(length).toBeLessThan(25);
+    const [open, closed] = [await read('ring-open', scale), await read('ring-closed', scale)];
+    const reach = ({ gold: ring }) => Math.max(...ring.map(([x, y]) => Math.hypot(x - 16.5, y - 16.5)));
+    expect(reach(closed)).toBeLessThan(reach(open));
+    for (const ring of [open, closed]) {
+      expect(ring.size).toEqual([32 * scale, 32 * scale]);
+      for (const axis of [0, 1]) expect((Math.min(...ring.gold.map((p) => p[axis])) + Math.max(...ring.gold.map((p) => p[axis]))) / 2).toBeCloseTo(16.5, 0);
+    }
+  }
+});
+
+test('a link says where it goes, once it has been pointed at or focused', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  const label = page.locator('.preview');
+  await expect(label).toBeHidden();
+  const code = 'code on github';
+  for (const [selector, words] of [
+    ['[data-wire="0"] a', 'live demo'], ['[data-wire="1"] a', 'live demo'], ['[data-wire="2"] a', code], ['[data-wire="3"] a', 'tamuacpc.org'],
+    ...['#intro', '#contact'].flatMap((part) => [[`${part} a[href^="mailto:"]`, 'write me an email'], [`${part} .links a[href*="github"]`, 'github.com/sidammanur'], [`${part} .links a[href*="linkedin"]`, 'linkedin.com/in/siddharth-ammanur']]),
+    ...['live demo', 'live demo', 'jump to frame fields', 'tamuacpc.org', 'jump to cs club', 'jump to honor society'].map((text, i) => [`.chip-block:nth-child(${i + 1})`, text]),
+  ]) {
+    const link = page.locator(selector);
+    await link.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => document.documentElement.scrollHeight);
+    // The bottom of the link is where the cursor hangs down the furthest.
+    const box = await link.boundingBox();
+    const at = { x: box.x + 5, y: box.y + box.height - 2 };
+    await page.mouse.move(at.x, at.y);
+    await expect(label, selector).toHaveText(words);
+    await expect(label).toBeVisible();
+    const shown = await label.boundingBox();
+    const apart = (other) => shown.x >= other.x + other.width || other.x >= shown.x + shown.width || shown.y >= other.y + other.height || other.y >= shown.y + shown.height;
+    expect(apart(box), `${selector} is covered`).toBe(true);
+    expect(apart({ x: at.x, y: at.y, width: 14, height: 24 }), `${selector} is under the cursor`).toBe(true);
+    expect(shown.x >= 0 && shown.y >= 0 && shown.x + shown.width <= 1440 && shown.y + shown.height <= 900, selector).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(before);
+    await page.mouse.move(2, 2);
+    await expect(label).toBeHidden();
+    // A screen reader gets the words from the link's description, and the label is hidden from it.
+    await expect(link).toHaveAccessibleDescription(words);
+    expect(await link.getAttribute('title')).toBeNull();
+  }
+  await expect(label).toHaveAttribute('aria-hidden', 'true');
+  expect(await page.locator('a[href]:not([aria-describedby])').count()).toBe(0);
+});
+
+test('link labels wait a moment, open from the keyboard, and close with Escape', async ({ page }) => {
+  await ready(page);
+  const label = page.locator('.preview');
+  // Read in the page, so a slow machine can't blur the timing.
+  const waited = await page.evaluate(() => new Promise((done) => {
+    const start = performance.now();
+    new MutationObserver(() => { if (!document.querySelector('.preview').hidden) done(performance.now() - start); }).observe(document.querySelector('.preview'), { attributes: true });
+    document.querySelector('[data-wire="0"] a').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse', clientY: 10 }));
+  }));
+  expect(waited).toBeGreaterThan(140);
+  await page.keyboard.press('Escape');
+  await expect(label).toBeHidden();
+  await page.locator('#intro .links a').nth(1).focus();
+  await page.keyboard.press('Escape');
+  // Leave with the keyboard and come back, which works even where Tab skips links.
+  await page.locator('#intro .links a').nth(0).focus();
+  await expect(label).toHaveText('write me an email');
+  await expect(label).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(label).toBeHidden();
+  await expect(page.locator('#intro .links a').nth(0)).toBeFocused();
+});
+
+test('link labels stay on a narrow screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 700 });
+    await ready(page);
+    for (const link of await page.locator('a[aria-describedby]').all()) {
+      await link.focus();
+      const label = page.locator('.preview');
+      await expect(label).toBeVisible();
+      const box = await label.boundingBox();
+      expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 700, `${width} ${await link.getAttribute('href')} ${JSON.stringify(box)}`).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
 
@@ -598,7 +712,7 @@ test('with reduced motion there is no pause button', async ({ page }) => {
 
 test('a block for a row on this page flashes that row', async ({ page }) => {
   await ready(page);
-  await page.getByRole('link', { name: 'cs club, under leadership' }).click();
+  await page.getByRole('link', { name: 'cs club' }).click();
   await expect(page.locator('#cs-club')).toHaveClass('flash');
   await expect(page).toHaveURL(/#cs-club$/);
 });
@@ -690,6 +804,18 @@ test.describe('with a finger', () => {
     await expect.poll(lit).toBeGreaterThan(20);
     await page.touchscreen.tap(at.x, at.y);
     await expect.poll(lit).toBe(0);
+  });
+
+  test('one tap follows a link, with no label', async ({ page }) => {
+    await ready(page);
+    await page.evaluate(() => {
+      window.labels = 0;
+      new MutationObserver(() => { if (!document.querySelector('.preview').hidden) window.labels++; }).observe(document.querySelector('.preview'), { attributes: true });
+    });
+    await page.locator('.chip-block').nth(2).tap();
+    await expect(page).toHaveURL(/#research$/);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.labels)).toBe(0);
   });
 
   test('cursors are left alone', async ({ page }) => {

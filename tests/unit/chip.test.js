@@ -9,12 +9,12 @@ import { LOUDEST, TONES } from '../../site/js/chip/sound.js';
 const scene = (rows = [366, 399, 505, 579, 638, 671], extra = {}) => ({
   width: 1440, height: 900,
   chip: { x: 900, y: 195, size: 440 },
-  captionBottom: 705,
+  buttonsBottom: 705,
   text: { x: 100, y: 92, width: 700, height: 716 },
   lineEnds: rows.map((y, i) => ({ x: 640 + ((i * 37) % 140), y })),
   ...extra,
 });
-const stacked = scene([0, 0, 0, 0, 0, 0], { width: 390, height: 1650, chip: { x: 20, y: 1200, size: 300 }, captionBottom: 1570, text: { x: 20, y: 44, width: 350, height: 1108 } });
+const stacked = scene([0, 0, 0, 0, 0, 0], { width: 390, height: 1650, chip: { x: 20, y: 1200, size: 300 }, buttonsBottom: 1570, text: { x: 20, y: 44, width: 350, height: 1108 } });
 
 const segments = (points) => points.slice(1).map((p, i) => [points[i], p]);
 const touch = ([a, b], [c, d]) => Math.min(a[0], b[0]) <= Math.max(c[0], d[0]) && Math.min(c[0], d[0]) <= Math.max(a[0], b[0])

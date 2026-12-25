@@ -8,7 +8,7 @@ It's plain HTML, CSS and JavaScript, and Vercel runs no build step. Vercel publi
 
 ## The parts you can play with
 
-**The chip.** The traces are routed on a 20px grid, and no two of them share a grid point. On a wide screen, six wires run from my bullets to blocks on the chip. If you turn the sound on, there's a quiet hum, and each wire has a soft low note that swells while you point at it. The trace nearest the pointer lights up.
+**The chip.** The traces are routed on a 20px grid, and no two of them share a grid point. On a wide screen, six wires run from my bullets to blocks on the chip. If you turn the sound on, there's a quiet hum, and each wire has a soft low note that swells while you point at it. The trace nearest the pointer lights up. Links show a small label saying where they go.
 
 **The frame field.** Every spot has four directions, a quarter turn apart. The numbered points are where the grid can't line up: three heavy lines meet at a 3, and five at a 5. Bending energy adds up the square of how fast the directions turn across the plane, leaving out a small disc around each point. It works out to a sum over pairs of points, so a 3 and a 5 attract, and two of the same kind repel. "optimize it" runs gradient descent on that sum, with a minimum distance so the points don't cancel out. It settles in a nearby low spot, which isn't always the lowest one.
 
@@ -32,7 +32,7 @@ GitHub runs the same tests on every push to `main`.
 
 ## Change it
 
-- **Text:** `site/index.html`, including the notes for each object. Part names have to match the ones in `site/js/bench/models.js`. The parts listed there as mods turn gold on the drawing. Button labels that change are in `site/js/chip/view.js` and `site/js/field/view.js`, and the names on the chip are in `site/js/chip/layout.js`.
+- **Text:** `site/index.html`, including the notes for each object and the labels on links. Part names have to match the ones in `site/js/bench/models.js`. The parts listed there as mods turn gold on the drawing. Button labels that change are in `site/js/chip/view.js` and `site/js/field/view.js`, and the names on the chip are in `site/js/chip/layout.js`.
 - **Colors and type sizes:** `site/css/tokens.css`. Colors drawn on the canvases are in `site/js/`: the chip's blocks in `chip/layout.js`, the objects in `bench/models.js`, and the rest in the scripts that draw them.
 - **three.js:** `npm run three` bundles the parts listed in `tools/three-parts.js` into `site/js/vendor/three.js`.
 - **The cursor:** `npm run cursors` redraws it from the shapes in `tools/make-cursors.js`. `site/css/cursors.css` says where each one is used.

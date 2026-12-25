@@ -58,6 +58,23 @@ html:not(.js) .needs-js { display: none; }
 .links { display: flex; flex-wrap: wrap; }
 .links a { padding: 8px 0; }
 
+/* Says where a link goes. js/previews.js places it. It never takes the pointer, so it can't get in the way of a click. */
+.preview {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  padding: 3px 9px 4px;
+  border: 1px solid var(--gold-500);
+  border-radius: var(--radius);
+  background: var(--plum-900);
+  color: var(--cream-100);
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---- intro ---- */
 .intro {
   position: relative;
@@ -103,22 +120,7 @@ html:not(.js) .needs-js { display: none; }
 .chip-block:nth-child(4) { top: 50.8%; }
 .chip-block:nth-child(5) { top: 65.4%; }
 .chip-block:nth-child(6) { top: 80%; }
-.chip-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  margin-top: 26px;
-  color: var(--cream-300);
-  font-size: var(--size-small);
-}
-.chip-caption > :first-child { background: var(--plum-900); }
-.chip-buttons { display: flex; gap: 8px; }
-/* Below this the chip drops under the text and has no wires. */
-@media (max-width: 896px) {
-  .chip-caption > :first-child { display: none; }
-}
+.chip-buttons { display: flex; gap: 8px; margin-top: 26px; font-size: var(--size-small); }
 .chip-buttons button {
   min-height: 44px;
   padding: 0 16px;
@@ -232,6 +234,7 @@ html:not(.js) .needs-js { display: none; }
   background: var(--gold-400);
   color: var(--plum-900);
 }
+.mods-inner { container: bench / inline-size; }
 .bench { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 48px; margin-top: 20px; }
 .bench-view { flex: 999 1 520px; min-width: 0; }
 .stage { position: relative; height: clamp(360px, 42vw, 540px); }
@@ -260,8 +263,14 @@ html:not(.js) .needs-js { display: none; }
 .mods-done b { color: var(--gold-400); }
 .parts li.lit, .parts li.lit b { color: var(--gold-200); }
 .also-inside { padding: 9px 0; border-top: 1px solid var(--moss-700); color: var(--moss-300); }
-/* The drawing already names every part. */
-.has-labels .also-inside { display: none; }
+/*
+ * The drawing names every part once it's wider than 560px, the same width as in js/bench/labels.js. It fills the
+ * bench until the text fits beside it at 838px, and is past 560px again from 879px. Deciding here, not in the
+ * script, means the page doesn't jump when the script arrives.
+ */
+@container bench (560px < width < 838px) or (width >= 879px) {
+  .js .bench:not(.picture-only) .also-inside { display: none; }
+}
 
 .labels { position: absolute; inset: 0; pointer-events: none; }
 .labels svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--moss-400); }

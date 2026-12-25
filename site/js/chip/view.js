@@ -57,7 +57,7 @@ export function startChip(reducedMotion) {
       width: intro.clientWidth,
       height: intro.clientHeight,
       chip: { x: Math.round(box.x), y: Math.round(box.y), size: Math.round(box.width) },
-      captionBottom: column.y + column.height,
+      buttonsBottom: column.y + column.height,
       text: boxWithin(text, intro),
       lineEnds: items.map((item) => firstLineEnd(item, intro)),
     });
