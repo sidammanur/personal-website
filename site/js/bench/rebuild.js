@@ -35,9 +35,9 @@ export function pairUp(slots, blocks) {
   return next;
 }
 
-/** How far along a block is, from 0 to 1. The wave starts at the back corner. @param {number} x @param {number} z @param {number} elapsed */
-export function progressAt(x, z, elapsed) {
-  const wait = Math.max(0, Math.min(1, (x + z + 8) / 16)) * WAVE;
+/** How far along a block is, from 0 to 1. The wave starts at the back corner. @param {number} x @param {number} z @param {number} elapsed @param {number} [span] how far the corners are */
+export function progressAt(x, z, elapsed, span = 8) {
+  const wait = Math.max(0, Math.min(1, (x + z + span) / (span * 2))) * WAVE;
   return Math.max(0, Math.min(1, (elapsed - wait) / FLIGHT));
 }
 

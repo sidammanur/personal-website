@@ -13,6 +13,7 @@ const {
 const BACKGROUND = new Color('#2a3027');
 const GOLD = new Color('#e2bd72');
 /** How much of the background's color a part takes on when another one is picked out. */
+const MOONLIGHT = new Color('#b4c6ea');
 const DIMMED = 0.72;
 /** The view looks down from 30 degrees above the horizon. */
 const DEPTH_TO_SCREEN = 0.5;
@@ -254,12 +255,20 @@ export function createScene(canvas, onRestored) {
   light();
   canvas.addEventListener('webglcontextrestored', () => { light(); onRestored(); });
   scene.environmentIntensity = 0.8;
-  scene.add(new HemisphereLight('#fff6e8', '#6b6f60', 0.8));
+  const sky = new HemisphereLight('#fff6e8', '#6b6f60', 0.8);
+  scene.add(sky);
   const sun = new DirectionalLight('#fff3e0', 1.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 5;
   scene.add(sun, sun.target);
+  /** At night the light is lower and bluer. @param {number} night from 0 to 1 */
+  const dusk = (night) => {
+    sun.color.set('#fff3e0').lerp(MOONLIGHT, night);
+    sun.intensity = 1.7 - night * 0.7;
+    sky.intensity = 0.8 - night * 0.35;
+    scene.environmentIntensity = 0.8 - night * 0.3;
+  };
   /** Turning happens here. The light and the camera stay still. */
   const turntable = new Group();
   scene.add(turntable);
@@ -274,8 +283,10 @@ export function createScene(canvas, onRestored) {
   const loaded = new Map();
   const blocks = createBlocks();
   let shown = '';
-  /** @type {{ left: number, top: number, scale: number }} */
-  let view = { left: 0, top: 0, scale: 1 };
+  /** What the names were last placed around, and the view it was made from. @type {{ key: string, map: PartMap | null }} */
+  let mapped = { key: '', map: null };
+  /** @type {{ left: number, top: number, scale: number, yaw: number }} */
+  let view = { left: 0, top: 0, scale: 1, yaw: 0 };
   const raycaster = new Raycaster();
 
   /** @param {any} gltf @param {Model} model */
@@ -317,6 +328,12 @@ export function createScene(canvas, onRestored) {
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   };
 
+  /** Where a point is on the canvas, as last drawn. @param {any} at @returns {XY} */
+  const onScreen = (at) => {
+    const [[right, down]] = flatten([at], view.yaw);
+    return [view.left + right * view.scale, view.top + down * view.scale];
+  };
+
   /** The outermost points of a model from Blender. */
   const outerPoints = (model, amount) => model.pieces.flatMap((piece) => piece.outer.map((point) => point.clone().add(model.place(piece, amount))));
 
@@ -351,10 +368,11 @@ export function createScene(canvas, onRestored) {
     },
     clear() { renderer.clear(); },
     /**
-     * @param {{ model: Model, yaw: number, apart: number, highlighted: number, pressed: number, lightLevel: number, instant: boolean, now: number, width: number, height: number }} options
-     * @returns {{ map: PartMap | null, lights: XY[], moving: boolean }} which part is seen where, if names fit; where the lights are; and whether blocks are still moving
+     * @param {{ model: Model, yaw: number, apart: number, highlighted: number, pressed: number, lightLevel: number, still: boolean, now: number, width: number, height: number }} options
+     * `still` stops everything that moves by itself
+     * @returns {{ map: PartMap | null, lights: XY[], moving: boolean }} which part is seen where, if names fit; where the shy lights are; and whether to draw again
      */
-    draw({ model: settings, yaw, apart, highlighted, pressed, lightLevel, instant, now, width, height }) {
+    draw({ model: settings, yaw, apart, highlighted, pressed, lightLevel, still, now, width, height }) {
       const model = settings.file ? loaded.get(settings.file) : null;
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.setSize(width, height, false);
@@ -369,28 +387,32 @@ export function createScene(canvas, onRestored) {
       }
       if (model) arrange(model, { apart, highlighted, pressed });
       else {
-        blocks.show(settings, now, instant);
-        blocks.update({ apart, highlighted, lightLevel, now });
+        blocks.show(settings, now, still);
+        blocks.update({ apart, highlighted, lightLevel, now, still });
       }
-      turntable.rotation.y = -yaw;
-
       // Sized for the opening angle, and smaller only where a turn would push it out of the frame.
-      const margin = marginsFor(width);
-      const wholes = model ? [outerPoints(model, 1)] : blocks.wholes();
-      const scale = Math.min(...wholes.flatMap((points) => [settings.yaw, yaw].map((angle) => {
-        const { left, right, top, bottom } = boundsOf(flatten(points, angle));
+      const fit = (points, angle, margin) => Math.min(...[settings.yaw, angle].map((from) => {
+        const { left, right, top, bottom } = boundsOf(flatten(points, from));
         return Math.min((width - margin * 2 - 24) / (right - left), (height - 44) / (bottom - top));
-      })));
-      const frame = (points) => {
-        const { left, right, top, bottom } = boundsOf(flatten(points, yaw));
-        return { x: (left + right) / 2, y: (top + bottom) / 2, reach: Math.max(...points.map(({ x, z }) => Math.hypot(x, z))), tall: Math.max(...points.map(({ y }) => y)) };
+      }));
+      const frame = (points, angle, scale) => {
+        const { left, right, top, bottom } = boundsOf(flatten(points, angle));
+        return { scale, x: (left + right) / 2, y: (top + bottom) / 2, reach: Math.max(...points.map(({ x, z }) => Math.hypot(x, z))), tall: Math.max(...points.map(({ y }) => y)) };
       };
-      const { x, y, reach, tall } = model ? frame(outerPoints(model, apart)) : blocks.blend(frame, apart, now);
+      const margin = marginsFor(width);
+      const { scale, x, y, reach, tall, night, opening } = model
+        ? { ...frame(outerPoints(model, apart), yaw, fit(outerPoints(model, 1), yaw, margin)), night: 0, opening: settings.yaw }
+        // Blocks always fill the stage. Until the names come in, that includes the space kept for them.
+        : blocks.blend((points, { night: dark, yaw: opens }) => ({ ...frame(points, yaw, fit(points, yaw, margin * Math.min(1, apart * 3))), night: Number(Boolean(dark)), opening: opens }), apart, now);
+      // Each version opens at its own angle, so turn from one to the other along with the blocks.
+      const facing = yaw - settings.yaw + opening;
+      turntable.rotation.y = -facing;
+      dusk(night);
       const originX = width / 2 - scale * x;
       const originY = height / 2 - scale * y;
       Object.assign(camera, { left: -originX / scale, right: (width - originX) / scale, top: originY / scale, bottom: (originY - height) / scale });
       camera.updateProjectionMatrix();
-      view = { left: originX, top: originY, scale };
+      view = { left: originX, top: originY, scale, yaw: facing };
 
       sun.position.set(-0.42, 0.86, 0.34).multiplyScalar(60).add(sun.target.position.set(0, tall / 2, 0));
       const radius = Math.hypot(reach, tall / 2);
@@ -401,14 +423,40 @@ export function createScene(canvas, onRestored) {
       shadow.update(scene, reach * 1.35, reach);
       renderer.render(scene, camera);
 
-      const moving = !model && blocks.moving(now);
-      const lights = model ? [] : flatten(blocks.lights(), yaw).map(([right, down]) => /** @type {XY} */ ([originX + right * scale, originY + down * scale]));
+      const rebuilding = !model && blocks.moving(now);
+      const moving = rebuilding || (!model && (blocks.busy() || (blocks.alive() && !still)));
+      const lights = model ? [] : blocks.lights().map((at) => onScreen(at));
       // Names wait until the blocks have landed.
-      if (!hasRoom(width) || moving) return { map: null, lights, moving };
-      shadow.ground.visible = false;
-      const map = readPartMap(scene, camera, model ? model.pieces : [{ meshes: blocks.meshes, part: BLOCKS }], width, height);
-      shadow.ground.visible = true;
-      return { map, lights, moving };
+      if (!hasRoom(width) || rebuilding) return { map: null, lights, moving };
+      // While only the figures move, the names stay where they are.
+      const key = [settings.still, yaw, apart, width, height].join();
+      if (key !== mapped.key) {
+        shadow.ground.visible = false;
+        mapped = { key, map: readPartMap(scene, camera, model ? model.pieces : blocks.pieces(BLOCKS), width, height) };
+        shadow.ground.visible = true;
+      }
+      return { map: mapped.map, lights, moving };
+    },
+    /** Which fighter is at a spot on the canvas, or -1. They're small on a phone, so near is enough. @param {number} x @param {number} y */
+    fighterAt(x, y) {
+      const near = blocks.fighters().map((at, i) => {
+        const [atX, atY] = onScreen(at);
+        return { i, far: Math.hypot(x - atX, (y - atY) * 0.7) };
+      }).filter(({ far }) => far < Math.max(24, view.scale * 0.8)).sort((a, b) => a.far - b.far);
+      return near[0]?.i ?? -1;
+    },
+    /** @param {number} by @param {number} now @param {number} apart */
+    strike: (by, now, apart) => blocks.strike(by, now, apart),
+    /** Something is happening at a spot on the canvas. Null means it's over. @param {XY | null} spot @param {number} now @param {boolean} tapped @returns {boolean} whether anything here cares */
+    notice(spot, now, tapped) {
+      const height = blocks.ground();
+      if (shown !== 'blocks' || height === null) return false;
+      if (!spot) { blocks.notice(null, now, tapped); return true; }
+      const right = (spot[0] - view.left) / view.scale;
+      const depth = ((spot[1] - view.top) / view.scale + height * HEIGHT_TO_SCREEN) / DEPTH_TO_SCREEN;
+      const [cos, sin] = [Math.cos(view.yaw), Math.sin(view.yaw)];
+      blocks.notice({ x: right * cos + depth * sin, z: depth * cos - right * sin }, now, tapped);
+      return true;
     },
     /** The part at a spot on the canvas, or -1. @param {number} x @param {number} y */
     pick(x, y) {

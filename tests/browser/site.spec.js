@@ -478,15 +478,15 @@ test('bench: without WebGL there is a picture instead, and no dead controls', as
   await page.locator('#tabs').getByRole('button', { name: 'minecraft' }).click();
   for (const version of ['1.21', '1.8.9', '1.12']) {
     await page.locator('#versions').getByRole('button', { name: version }).click();
-    const world = page.getByRole('img', { name: `minecraft ${version}, taken apart` });
+    const world = page.getByRole('img', { name: version === '1.21' ? 'minecraft 1.21, taken apart' : `minecraft ${version}`, exact: true });
     await expect.poll(() => world.evaluate((image) => image.naturalWidth)).toBeGreaterThan(500);
   }
 });
 
 const VERSIONS = [
   ['1.8.9', 'the pvp one', 'no cooldown between hits, so fights come down to timing, clicking and bridging fast.'],
-  ['1.12', 'the old one i modded too', 'the last version before the oceans were rebuilt. mostly water and gravel.'],
-  ['1.21', 'the one i modded', 'i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.'],
+  ['1.12', 'the zombie one', 'i modded this one into a zombie apocalypse. wall yourself in and see how long you last.'],
+  ['1.21', 'the deep sea one', 'i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.'],
 ];
 
 test('minecraft: versions work by click and by keyboard, and leave the slider and the turn alone', async ({ page }) => {
@@ -533,15 +533,109 @@ test('minecraft: changing version very fast still ends on the right one', async 
   /** The picture once nothing is moving. */
   const settled = async () => { await page.waitForTimeout(1300); return (await solid(page)).picture; };
   const choose = (name) => page.evaluate((wanted) => /** @type {HTMLElement} */ ([...document.querySelectorAll('#versions button')].find((b) => b.textContent.startsWith(wanted))).click(), name);
-  await choose('1.12');
+  // Not one of the versions that move by themselves, so two pictures can match.
+  await choose('1.21');
   const expected = await settled();
   for (let i = 0; i < 25; i++) {
-    await choose(['1.8.9', '1.21', '1.12'][i % 3]);
+    await choose(['1.8.9', '1.12', '1.21'][i % 3]);
     await page.waitForTimeout(i % 4 * 30);
   }
-  await choose('1.12');
+  await choose('1.21');
   expect(await settled()).toBe(expected);
   await expect(slider).toHaveValue('100');
+});
+
+/** Open a version put together, with the pointer away. */
+const toVersion = async (page, version) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await toBench(page);
+  await page.getByRole('button', { name: 'minecraft', exact: true }).click();
+  await page.locator('#versions').getByRole('button', { name: version }).click();
+  await expect(page.locator('#apart')).toHaveValue('0', { timeout: 5000 });
+  await page.locator('#stage').scrollIntoViewIfNeeded();
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(1200);
+};
+/** How many times the model is drawn in a while. @param {number} time */
+const drawings = (page, time) => page.evaluate(async (wait) => {
+  const { prototype } = WebGL2RenderingContext;
+  const { clear } = prototype;
+  let count = 0;
+  prototype.clear = function counted(...args) { count++; return clear.apply(this, args); };
+  await new Promise((done) => setTimeout(done, wait));
+  prototype.clear = clear;
+  return count;
+}, time);
+
+for (const version of ['1.8.9', '1.12']) {
+  test(`minecraft ${version}: it moves by itself, but not when paused, off screen or with reduced motion`, async ({ page }) => {
+    await toVersion(page, version);
+    expect(await drawings(page, 600)).toBeGreaterThan(5);
+    // Pressed from here, so the page doesn't scroll away.
+    await page.locator('#motion').evaluate((button) => /** @type {HTMLElement} */ (button).click());
+    await drawn(page);
+    expect(await drawings(page, 500)).toBe(0);
+    await page.locator('#motion').evaluate((button) => /** @type {HTMLElement} */ (button).click());
+    expect(await drawings(page, 600)).toBeGreaterThan(5);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForTimeout(300);
+    expect(await drawings(page, 500)).toBe(0);
+    await page.locator('#stage').scrollIntoViewIfNeeded();
+    await expect.poll(() => drawings(page, 300)).toBeGreaterThan(2);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await drawn(page);
+    expect(await drawings(page, 500)).toBe(0);
+    await expect(page.locator('#apart')).toHaveValue('0');
+  });
+}
+
+test('minecraft 1.8.9: a big hit lands by click and by keyboard, even when held still', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toVersion(page, '1.8.9');
+  const canvas = page.locator('#bench-canvas');
+  await expect(canvas).toHaveAccessibleDescription("press enter to land a hit, once it's together");
+  const picture = async () => (await solid(page)).picture;
+  const rest = await picture();
+  const lands = async (act) => {
+    await act();
+    await expect.poll(picture).not.toBe(rest);
+    await expect.poll(picture, { timeout: 8000 }).toBe(rest);
+  };
+  await canvas.focus();
+  await lands(() => page.keyboard.press('Enter'));
+  await lands(() => page.keyboard.press('Space'));
+  // The cursor changes over a fighter.
+  const box = await canvas.boundingBox();
+  let found = null;
+  for (let y = 0.2; y < 0.7 && !found; y += 0.05) {
+    for (let x = 0.3; x < 0.7 && !found; x += 0.03) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+      if (await canvas.evaluate((c) => c.classList.contains('pressable'))) found = [box.x + box.width * x, box.y + box.height * y];
+    }
+  }
+  expect(found).not.toBeNull();
+  await lands(async () => { await page.mouse.click(found[0], found[1]); await page.mouse.move(2, 2); });
+  // With the bridge gone there's nothing to fight on.
+  await page.locator('#apart').fill('60');
+  await drawn(page);
+  const split = await picture();
+  await canvas.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(await picture()).toBe(split);
+});
+
+test('minecraft 1.12: the nearest ones turn toward a tap, then turn back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toVersion(page, '1.12');
+  const picture = async () => (await solid(page)).picture;
+  const rest = await picture();
+  const box = await page.locator('#bench-canvas').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.8);
+  await page.mouse.move(2, 2);
+  await expect.poll(picture).not.toBe(rest);
+  await expect.poll(picture, { timeout: 8000 }).toBe(rest);
 });
 
 test('minecraft: the lights show only when apart, and go out near the pointer', async ({ page }) => {
@@ -632,9 +726,9 @@ test('mechanical pencil: the tip sinks in and bounces back, by click and by keyb
   const clicked = await during(() => page.mouse.click(box.x + tip.x, box.y + tip.y));
   expect(clicked.different).toBeGreaterThan(3);
   expect(clicked.back).toBe(true);
+  // It stays the way it was left.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(slider).toHaveValue('100');
-  await slider.fill('0');
+  await expect(slider).toHaveValue('0');
   await drawn(page);
   expect((await during(() => page.mouse.click(box.x + tip.x, box.y + tip.y))).different).toBe(1);
 });

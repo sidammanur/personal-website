@@ -47,6 +47,7 @@ const nearby = new IntersectionObserver((entries) => {
 nearby.observe(byId('mods'));
 document.addEventListener('visibilitychange', () => parts.forEach(refresh));
 reducedMotion.addEventListener('change', () => parts.forEach((part) => part.motionChanged()));
+document.addEventListener('motionpaused', () => parts.forEach((part) => part.motionChanged()));
 
 // Text on the canvases needs the real font, and the wires need the real line ends.
 Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 17px 'Familjen Grotesk'`))).then(() => parts.forEach((part) => part.layout()), () => {});

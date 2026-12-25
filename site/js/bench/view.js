@@ -2,6 +2,7 @@
 import { byId } from '../canvas.js';
 import { createLabels, linkToPart } from './labels.js';
 import { MODELS } from './models.js';
+import { REBUILD_TIME } from './rebuild.js';
 import { WORLDS } from './worlds.js';
 
 const OPEN_DELAY = 250;
@@ -40,6 +41,7 @@ export function startBench(reducedMotion) {
   const names = Object.keys(MODELS);
   const versions = /** @type {HTMLElement} */ (byId('versions'));
   const versionStatus = byId('version-status');
+  const hint = byId('press-hint');
   const versionButtons = /** @type {HTMLButtonElement[]} */ ([...versions.querySelectorAll('button')]);
   const versionTexts = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-version]')]);
   const versionNames = versionTexts.map((text) => text.dataset.version ?? '');
@@ -52,7 +54,10 @@ export function startBench(reducedMotion) {
   let visible = false;
   /** Has the slider been moved since this model was asked for? Then it stays where it was put. */
   let slid = false;
-  let openingSince = -1;
+  /** The slider moving by itself. @type {{ since: number, from: number, to: number, time: number } | null} */
+  let gliding = null;
+  /** Who lands the next hit from the keyboard: plum first, then in turn. */
+  let striker = 0;
   let frame = 0;
   /** Where the lights are. @type {XY[]} */
   let lights = [];
@@ -63,6 +68,9 @@ export function startBench(reducedMotion) {
   /** @type {{ pointer: number, x: number, yaw: number } | null} */
   let drag = null;
 
+  /** Paused and reduced motion look the same: nothing moves by itself, and changes happen at once. */
+  const holdStill = () => reducedMotion.matches || document.documentElement.classList.contains('paused');
+  const opensAt = () => model().opensAt ?? 1;
   const isWorld = () => names[current] === 'minecraft';
   const model = () => (isWorld() ? WORLDS[versionNames[version]] : MODELS[names[current]]);
   const text = () => (isWorld() ? versionTexts[version] : texts[current]);
@@ -87,19 +95,20 @@ export function startBench(reducedMotion) {
   function render(now) {
     frame = 0;
     if (!visible || !ready || !scene) return;
-    if (openingSince >= 0) {
-      const progress = Math.max(0, Math.min(1, (now - openingSince - OPEN_DELAY) / OPEN_TIME));
-      apart = 1 - (1 - progress) ** 3;
+    if (gliding) {
+      const { since, from, to, time } = gliding;
+      const progress = Math.max(0, Math.min(1, (now - since) / time));
+      apart = to + (from - to) * (1 - progress) ** 3;
       slider.value = String(Math.round(apart * 100));
       if (progress < 1) wake();
-      else openingSince = -1;
+      else gliding = null;
     }
     dimLights();
     const width = stage.clientWidth;
     const height = stage.clientHeight;
     const pressed = pressAt(now - pressedAt);
     if (now - pressedAt < PRESS_TIME) wake();
-    const drawn = scene.draw({ model: model(), yaw, apart, highlighted, pressed, lightLevel, instant: reducedMotion.matches, now, width, height });
+    const drawn = scene.draw({ model: model(), yaw, apart, highlighted, pressed, lightLevel, still: holdStill(), now, width, height });
     lights = drawn.lights;
     if (drawn.moving) wake();
     labels.place({ width, height, apart, highlighted, map: drawn.map });
@@ -107,10 +116,10 @@ export function startBench(reducedMotion) {
   /** Fade the lights out as the pointer gets close, and back once it leaves. */
   function dimLights() {
     const at = pointer;
-    const close = at && !reducedMotion.matches && lights.some(([x, y]) => Math.hypot(x - at.x, y - at.y) < LIGHTS_OUT);
+    const close = at && !holdStill() && lights.some(([x, y]) => Math.hypot(x - at.x, y - at.y) < LIGHTS_OUT);
     const target = close ? 0 : 1;
     if (lightLevel === target) return;
-    lightLevel = reducedMotion.matches || Math.abs(target - lightLevel) < 0.02 ? target : lightLevel + (target - lightLevel) * 0.16;
+    lightLevel = holdStill() || Math.abs(target - lightLevel) < 0.02 ? target : lightLevel + (target - lightLevel) * 0.16;
     wake();
   }
   function wake() {
@@ -126,7 +135,7 @@ export function startBench(reducedMotion) {
     slid = false;
     if (noWebGL) { showStill(); return; }
     canvas.setAttribute('aria-busy', 'true');
-    setApart(reducedMotion.matches ? 1 : 0);
+    setApart(holdStill() ? opensAt() : 0);
     labels.hide();
     scene?.clear();
     try {
@@ -150,7 +159,7 @@ export function startBench(reducedMotion) {
   function showStill() {
     ready = false;
     still.src = model().still;
-    still.alt = `${names[current]}${isWorld() ? ` ${versionNames[version]}` : ''}, taken apart`;
+    still.alt = `${names[current]}${isWorld() ? ` ${versionNames[version]}` : ''}${opensAt() ? ', taken apart' : ''}`;
     setPictureOnly(true);
   }
   function setPictureOnly(only) {
@@ -163,11 +172,17 @@ export function startBench(reducedMotion) {
 
   function open() {
     if (slid) wake();
-    else if (reducedMotion.matches) setApart(1);
-    else { setApart(0); openingSince = performance.now(); }
+    else if (holdStill()) setApart(opensAt());
+    else { setApart(0); glide(opensAt(), OPEN_TIME, OPEN_DELAY); }
+  }
+  /** Move the slider without a hand on it. @param {number} to @param {number} time @param {number} [delay] */
+  function glide(to, time, delay = 0) {
+    if (holdStill()) { setApart(to); return; }
+    gliding = { since: performance.now() + delay, from: apart, to, time };
+    wake();
   }
   function setApart(value) {
-    openingSince = -1;
+    gliding = null;
     apart = value;
     slider.value = String(Math.round(value * 100));
     wake();
@@ -205,27 +220,43 @@ export function startBench(reducedMotion) {
     versions.hidden = !isWorld();
     canvas.setAttribute('aria-label', isWorld() ? 'turn the blocks' : `turn the ${names[index]}`);
     setYaw(model().yaw);
+    describe();
     setPictureOnly(false);
     prepare(model());
   }
 
-  /** The slider and the turn stay where they are, so only the blocks change. @param {number} index */
+  /** The turn stays as it is, and so does the slider once it's been moved. Until then each version shows its best side. @param {number} index */
   function chooseVersion(index) {
     if (index === version) return;
     highlight(-1);
+    const turned = yaw - model().yaw;
     version = index;
     versionButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     versionTexts.forEach((element, i) => { element.hidden = i !== index; });
     versionStatus.textContent = `${versionNames[index]}, ${versionButtons[index].querySelector('span')?.textContent}. ${versionTexts[index].querySelector('p')?.textContent}`;
     showLabels();
     labels.hide();
-    if (noWebGL) showStill();
+    setYaw(model().yaw + turned);
+    describe();
+    if (noWebGL) { showStill(); return; }
+    if (!slid && ready) glide(opensAt(), REBUILD_TIME);
+  }
+
+  /** Tell screen readers what enter does here. */
+  function describe() {
+    hint.textContent = model().springy ? "press enter to push the tip in, once it's together" : model().scene === 'fight' ? "press enter to land a hit, once it's together" : '';
+  }
+
+  /** @param {number} by which fighter */
+  function strike(by) {
+    if (!ready || !scene?.strike(by, performance.now(), apart)) return;
+    striker = 1 - by;
     wake();
   }
 
   /** Push the tip in, if the model has one and it's all together. */
   function press() {
-    if (!ready || !model().springy || apart > 0.02 || reducedMotion.matches) return;
+    if (!ready || !model().springy || apart > 0.02 || holdStill()) return;
     pressedAt = performance.now();
     wake();
   }
@@ -254,29 +285,46 @@ export function startBench(reducedMotion) {
     const y = event.clientY - box.top;
     pointer = { x, y };
     if (lights.length) wake();
+    // Held still, nothing follows the pointer, but a tap still counts.
+    if (event.pointerType !== 'touch' && !holdStill() && scene?.notice([x, y], performance.now(), false)) wake();
     if (drag) { if (drag.pointer === event.pointerId) setYaw(drag.yaw + (event.clientX - drag.x) * TURN_PER_PIXEL); }
-    else if (ready) highlight(scene?.pick(x, y) ?? -1);
+    else if (ready) {
+      const part = scene?.pick(x, y) ?? -1;
+      const fighter = apart <= 0.02 ? scene?.fighterAt(x, y) ?? -1 : -1;
+      canvas.classList.toggle('pressable', fighter >= 0 || (apart <= 0.02 && Boolean(model().springy?.includes(model().parts[part]))));
+      highlight(fighter >= 0 ? -1 : part);
+    }
   });
   /** A second finger doesn't end the first one's turn. @param {PointerEvent} event */
   const drop = (event) => { if (drag?.pointer === event.pointerId) drag = null; };
   canvas.addEventListener('pointerup', (event) => {
     const box = canvas.getBoundingClientRect();
     const clicked = ready && drag?.pointer === event.pointerId && Math.abs(event.clientX - drag.x) < CLICK_ROOM;
-    const part = clicked ? model().parts[scene?.pick(event.clientX - box.left, event.clientY - box.top) ?? -1] : undefined;
-    if (part && model().springy?.includes(part)) press();
+    if (clicked) {
+      /** @type {XY} */
+      const at = [event.clientX - box.left, event.clientY - box.top];
+      if (model().springy?.includes(model().parts[scene?.pick(...at) ?? -1])) press();
+      const fighter = scene?.fighterAt(...at) ?? -1;
+      if (fighter >= 0) strike(fighter);
+      if (scene?.notice(at, performance.now(), true)) wake();
+    }
     drop(event);
   });
   canvas.addEventListener('pointercancel', drop);
   canvas.addEventListener('pointerleave', () => {
     pointer = null;
+    canvas.classList.remove('pressable');
+    scene?.notice(null, performance.now(), false);
     wake();
     if (!drag) highlight(-1);
   });
   canvas.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return; // those are the browser's, like going back
-    if (model().springy && (event.key === 'Enter' || event.key === ' ')) {
+    if ((model().springy || model().scene === 'fight') && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      press();
+      if (event.repeat) return;
+      if (model().springy) press();
+      else strike(striker);
       return;
     }
     const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
@@ -307,6 +355,10 @@ export function startBench(reducedMotion) {
       visible = now;
       wake();
     },
-    motionChanged() { if (reducedMotion.matches) setApart(1); },
+    motionChanged() {
+      // Finish whatever the slider was doing. If it was resting, it stays put.
+      if (holdStill() && gliding) setApart(gliding.to);
+      else wake();
+    },
   };
 }

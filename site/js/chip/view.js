@@ -163,6 +163,9 @@ export function startChip(reducedMotion) {
   motionButton.addEventListener('click', () => {
     paused = !paused;
     motionButton.textContent = paused ? 'play motion' : 'pause motion';
+    // The rest of the page holds still too.
+    document.documentElement.classList.toggle('paused', paused);
+    document.dispatchEvent(new Event('motionpaused'));
     wake();
   });
 

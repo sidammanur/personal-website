@@ -21,7 +21,7 @@ try {
       const [{ createScene }, worlds] = await Promise.all(['scene', 'worlds'].map((file) => import(`/js/bench/${file}.js`)));
       const model = worlds.WORLDS[version];
       const canvas = document.createElement('canvas');
-      createScene(canvas, () => {}).draw({ model, yaw: model.yaw, apart: 1, highlighted: -1, pressed: 0, lightLevel: 1, instant: true, now: 0, width: size, height: size });
+      createScene(canvas, () => {}).draw({ model, yaw: model.yaw, apart: model.opensAt ?? 1, highlighted: -1, pressed: 0, lightLevel: 1, still: true, now: 0, width: size, height: size });
       return canvas.toDataURL('image/webp', 0.82);
     }, { version: name, size: SIZE });
     writeFileSync(`${root}site/${still}`, Buffer.from(picture.split(',')[1], 'base64'));

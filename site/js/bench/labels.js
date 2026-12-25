@@ -10,6 +10,10 @@ export const hasRoom = (width) => width > LEAST_WIDTH;
 /** The space names need on each side of a model. @param {number} width */
 export const marginsFor = (width) => (hasRoom(width) ? 96 : 0);
 
+/** The ground in a part map. Lines and names may cross it, but a name is better off beside it. */
+const GROUND = 255;
+const ON_GROUND = 90;
+
 /** How long a line is at least, how tall a name is, and the clear space around it. */
 const REACH = 26;
 const TALL = 20;
@@ -35,25 +39,30 @@ function cross(a, b, c, d) {
 export function placeAround(names, map, { width, height, measure, before = new Map() }) {
   const { cells, columns, rows, size } = map;
   // How many filled cells there are above and left of each spot, so any box can be checked at once.
-  const filled = new Uint32Array((columns + 1) * (rows + 1));
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < columns; x++) {
-      filled[(y + 1) * (columns + 1) + x + 1] = Number(cells[y * columns + x] > 0) + filled[y * (columns + 1) + x + 1] + filled[(y + 1) * (columns + 1) + x] - filled[y * (columns + 1) + x];
+  const sum = (counts) => {
+    const total = new Uint32Array((columns + 1) * (rows + 1));
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < columns; x++) {
+        total[(y + 1) * (columns + 1) + x + 1] = Number(counts(cells[y * columns + x])) + total[y * (columns + 1) + x + 1] + total[(y + 1) * (columns + 1) + x] - total[y * (columns + 1) + x];
+      }
     }
-  }
-  const isEmpty = (left, top, right, bottom) => {
+    return total;
+  };
+  const isEmpty = (left, top, right, bottom, filled = solid) => {
     const at = (value, most) => Math.max(0, Math.min(most, value));
     const [x0, x1] = [at(Math.floor(left / size), columns), at(Math.ceil(right / size), columns)];
     const [y0, y1] = [at(Math.floor(top / size), rows), at(Math.ceil(bottom / size), rows)];
     return filled[y1 * (columns + 1) + x1] - filled[y0 * (columns + 1) + x1] - filled[y1 * (columns + 1) + x0] + filled[y0 * (columns + 1) + x0] === 0;
   };
+  const solid = sum((cell) => cell % GROUND > 0);
+  const anything = sum((cell) => cell > 0);
   /** A line from the edge of a part may only pass through empty space. */
   const isClear = (from, to) => {
     const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / size);
     for (let i = 0; i <= steps; i++) {
       const x = Math.floor((from[0] + ((to[0] - from[0]) * i) / steps) / size);
       const y = Math.floor((from[1] + ((to[1] - from[1]) * i) / steps) / size);
-      if (x >= 0 && y >= 0 && x < columns && y < rows && cells[y * columns + x]) return false;
+      if (x >= 0 && y >= 0 && x < columns && y < rows && cells[y * columns + x] % GROUND) return false;
     }
     return true;
   };
@@ -63,7 +72,7 @@ export function placeAround(names, map, { width, height, measure, before = new M
   const look = (x, y, stepX, stepY) => {
     while (x >= 0 && y >= 0 && x < columns && y < rows) {
       const part = cells[y * columns + x];
-      if (part) {
+      if (part % GROUND) {
         spots[part - 1]?.push({ at: [(x + 0.5 - stepX) * size, (y + 0.5 - stepY) * size], way: [-stepX, -stepY] });
         return;
       }
@@ -81,17 +90,18 @@ export function placeAround(names, map, { width, height, measure, before = new M
     const middle = [0, 1].map((axis) => spots[part].reduce((sum, { at }) => sum + at[axis], 0) / spots[part].length);
     return spots[part].flatMap(({ at, way }) => SLIDES.flatMap((slide) => {
       const sideways = way[0] !== 0;
-      const y = sideways ? at[1] + slide : at[1] + way[1] * (REACH + TALL / 2);
+      let y = sideways ? at[1] + slide : at[1] + way[1] * (REACH + TALL / 2);
       let x = sideways ? at[0] + way[0] * (REACH + half) : at[0] + slide;
       const box = () => ({ left: x - half - CLEAR, right: x + half + CLEAR, top: y - TALL / 2 - 2, bottom: y + TALL / 2 + 2 });
       const inside = () => { const b = box(); return b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height; };
-      while (sideways && inside() && !isEmpty(box().left, box().top, box().right, box().bottom)) x += way[0] * 10;
+      while (inside() && !isEmpty(box().left, box().top, box().right, box().bottom)) { x += way[0] * 10; y += way[1] * 10; }
       const { left, right, top, bottom } = box();
       if (!inside() || !isEmpty(left, top, right, bottom)) return [];
       /** @type {XY} */
       const to = sideways ? [x - way[0] * (half + 6), y] : [x, y - way[1] * (TALL / 2)];
       const cost = Math.hypot(to[0] - at[0], to[1] - at[1]) + Math.abs(slide) * 0.6 + (sideways ? 0 : 24)
-        + Math.hypot(at[0] - middle[0], at[1] - middle[1]) * 0.12 + (last ? Math.hypot(x - last.x, y - last.y) * 0.35 : 0);
+        + Math.hypot(at[0] - middle[0], at[1] - middle[1]) * 0.12 + (last ? Math.hypot(x - last.x, y - last.y) * 0.35 : 0)
+        + (isEmpty(left, top, right, bottom, anything) ? 0 : ON_GROUND);
       return [{ part, from: at, to, x, y, box: box(), cost }];
     })).sort((a, b) => a.cost - b.cost);
   });
@@ -136,11 +146,14 @@ export function createLabels(root, onPoint) {
   let leaders = [];
   /** Where the names are now. @type {Map<number, PlacedLabel>} */
   let around = new Map();
+  /** What they were placed around, so nothing is worked out twice. @type {PartMap | null} */
+  let last = null;
 
   return {
     /** Parts in the list get a button, because pointing at one lights its line. @param {string[]} parts @param {Set<string>} listed @param {boolean} gold */
     show(parts, listed, gold) {
       around = new Map();
+      last = null;
       names = parts.map((name, part) => {
         const element = document.createElement(listed.has(name) ? 'button' : 'span');
         element.textContent = name;
@@ -165,8 +178,11 @@ export function createLabels(root, onPoint) {
       root.style.opacity = String(opacity);
       ruler.font = "500 17px 'Familjen Grotesk', sans-serif";
       const measure = (name) => ruler.measureText(name).width;
-      const placed = placeAround(names.map((name) => name.textContent ?? ''), view.map, { ...view, measure, before: around });
-      around = new Map(placed.map((label) => [label.part, label]));
+      if (view.map !== last) {
+        around = new Map(placeAround(names.map((name) => name.textContent ?? ''), view.map, { ...view, measure, before: around }).map((label) => [label.part, label]));
+        last = view.map;
+      }
+      const placed = [...around.values()];
       const shown = new Set(placed.map(({ part }) => part));
       names.forEach((name, part) => { name.hidden = !shown.has(part); leaders[part].classList.toggle('gone', name.hidden); });
       for (const { part, from, to, x, y } of placed) {

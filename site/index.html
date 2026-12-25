@@ -133,10 +133,11 @@
           <div class="bench-view needs-js">
             <div class="versions" id="versions" role="group" aria-label="minecraft version" hidden>
               <button type="button" aria-pressed="false">1.8.9 <span>the pvp one</span></button>
-              <button type="button" aria-pressed="false" class="modded">1.12 <span>the old one i modded too</span></button>
-              <button type="button" aria-pressed="true" class="modded">1.21 <span>the one i modded</span></button>
+              <button type="button" aria-pressed="false" class="modded">1.12 <span>the zombie one</span></button>
+              <button type="button" aria-pressed="true" class="modded">1.21 <span>the deep sea one</span></button>
             </div>
-            <div class="stage" id="stage"><canvas id="bench-canvas" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-label="turn the keyboard"></canvas><div class="labels" id="labels"></div></div>
+            <div class="stage" id="stage"><canvas id="bench-canvas" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-label="turn the keyboard" aria-describedby="press-hint"></canvas><div class="labels" id="labels"></div></div>
+            <p class="visually-hidden" id="press-hint"></p>
             <div class="apart"><label for="apart">take it apart</label><input id="apart" type="range" min="0" max="100" value="100"></div>
           </div>
           <div class="bench-text" id="bench-text">
@@ -179,7 +180,7 @@
               <p>no cooldown between hits, so fights come down to timing, clicking and bridging fast.</p>
             </div>
             <div data-version="1.12" hidden>
-              <p>the last version before the oceans were rebuilt. mostly water and gravel.</p>
+              <p>i modded this one into a zombie apocalypse. wall yourself in and see how long you last.</p>
             </div>
             <div data-version="1.21">
               <p>i made a deep sea horror mod, for when you want your world a little scarier and a bit more of a challenge.</p>

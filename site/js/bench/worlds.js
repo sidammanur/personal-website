@@ -1,19 +1,12 @@
-/** The same square of world in three versions, made of plain blocks. y points up, and one block is one unit. */
+/** The three minecraft versions, made of plain blocks. y points up, and one block is one unit. This file builds 1.21. */
 import { seededRandom } from '../chip/layout.js';
+import { fight } from './fight.js';
+import { horde } from './horde.js';
 
 const WIDE = 9;
 const MIDDLE = (WIDE - 1) / 2;
 const YAW = 0.72;
-
-const PLUM = ['#8B5777', '#6F4460', '#553449'];
-const GOLD = ['#E2BD72', '#C09A55', '#94743F'];
-const CREAM = '#EFE4D2';
-
-const SHALLOW = '#7DB9CB';
-const WATER = '#5C9DB6';
-const SAND = '#E6D3A0';
-const GRASS = '#8A9C66';
-const GRAVEL = '#9A938C';
+const GOLD = '#E2BD72';
 
 const SURFACE = '#6F9A94';
 const OPEN_WATER = '#44706F';
@@ -50,43 +43,6 @@ function builder(seed) {
   return { blocks, add, level };
 }
 
-/** Two floating islands and a bridge one block wide. */
-function islands() {
-  const { blocks, add } = builder(3);
-  /** How far each row of the first island reaches, level by level from the top. The second one is its mirror image. */
-  const levels = [[0, 2, 3, 3, 2, 2, 1, 0, 0], [0, 1, 2, 3, 2, 1, 0, 0, 0], [0, 0, 1, 2, 1, 0, 0, 0, 0]];
-  const top = 5;
-  for (const [part, colors, away] of /** @type {[number, string[], number][]} */ ([[0, PLUM, -1], [2, GOLD, 1]])) {
-    const put = (x, y, z, color) => add(part, away < 0 ? x : WIDE - 1 - x, y, z, color, { travel: [away * 2.4, 0, 0], during: [0.6, 1] });
-    levels.forEach((rows, down) => rows.forEach((reach, z) => { for (let x = 0; x < reach; x++) put(x, top - down, z, colors[down]); }));
-    for (const [x, z] of [[0, 2], [1, 2], [0, 3]]) put(x, top + 1, z, colors[0]);
-  }
-  // The middle goes first, and falls the furthest.
-  [4, 3, 5, 2, 6].forEach((x, turn) => {
-    add(1, x, top, MIDDLE, CREAM, { travel: [0, -3.8 + Math.abs(x - MIDDLE) * 1.1, 0], during: [turn / 10, (turn + 2) / 10] });
-  });
-  return blocks;
-}
-
-/** A bright, simple ocean with a gravel floor and one sandy corner. */
-function shallows() {
-  const { blocks, add, level } = builder(8);
-  /** @type {Extra} */
-  const surface = { travel: [0, 5.4, 0] };
-  /** @type {Extra} */
-  const water = { travel: [0, 2.7, 0] };
-  const beach = (size, sea) => (x, z) => (x + z <= size ? SAND : sea);
-  level(2, 0, GRAVEL);
-  for (const [x, z] of [[2, 5], [3, 5], [6, 2], [5, 6], [6, 6], [4, 3]]) add(2, x, 1, z, GRAVEL, { size: [1, 0.5, 1] });
-  // The floor has bumps, so the water above it is hollow.
-  level(1, 1, beach(5, WATER), water, true);
-  level(1, 2, beach(4, WATER), water);
-  level(0, 3, beach(3, SHALLOW), surface);
-  for (const [x, z] of [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1]]) add(0, x, 4, z, GRASS, surface);
-  add(0, 0, 5, 0, GRASS, surface);
-  return blocks;
-}
-
 /** Water that gets darker with depth, and something large in it. */
 function deep() {
   const { blocks, add, level } = builder(5);
@@ -108,13 +64,13 @@ function deep() {
   return blocks;
 }
 
-/** Two small lights on the front of the shape. They belong to the third part. @type {Block[]} */
-const LIGHTS = [-0.75, 0.95].map((x) => ({ part: 2, at: [x, 4.5, 1.6], size: [0.45, 0.36, 0.14], color: GOLD[0], travel: [0, 2, 0], during: [0, 1] }));
+/** Two small lights on the front of the shape, which go out near the pointer. They belong to the third part. @type {Lamp[]} */
+const LIGHTS = [-0.75, 0.95].map((x) => ({ part: 2, at: [x, 4.5, 1.6], size: [0.45, 0.36, 0.14], color: GOLD, travel: [0, 2, 0], during: [0, 1], shy: true }));
 
 /** @type {Record<string, Model>} */
 export const WORLDS = {
-  '1.8.9': { yaw: YAW, still: 'models/minecraft-1.8.9.webp', parts: ['plum island', 'bridge', 'gold island'], blocks: islands() },
-  1.12: { yaw: YAW, still: 'models/minecraft-1.12.webp', parts: ['surface', 'water', 'gravel'], blocks: shallows() },
+  '1.8.9': { yaw: 0.34, still: 'models/minecraft-1.8.9.webp', parts: ['plum base', 'gold base', 'bridge'], opensAt: 0, scene: 'fight', ...fight() },
+  1.12: { yaw: YAW, still: 'models/minecraft-1.12.webp', parts: ['the horde', 'walls', 'shelter', 'supplies'], opensAt: 0, scene: 'horde', night: true, ...horde() },
   1.21: { yaw: YAW, still: 'models/minecraft-1.21.webp', parts: ['surface', 'open water', 'the dark', 'seabed'], blocks: deep(), lights: LIGHTS },
 };
 

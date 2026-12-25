@@ -42,6 +42,21 @@ interface Block {
   part: number; at: [x: number, y: number, z: number]; size: [width: number, height: number, depth: number]; color: string;
   /** How far it moves when the model is fully apart, and which stretch of the slider moves it. */
   travel: [x: number, y: number, z: number]; during: [from: number, to: number];
+  /** Part of a figure: which one, where from between its feet, and the joint it swings on. */
+  actor?: number; local?: Block['at']; limb?: Limb; joint?: Block['at'];
+}
+/** A block that glows. A shy one goes out near the pointer. */
+interface Lamp extends Block { shy?: boolean }
+type Limb = 'arm' | 'left' | 'right';
+interface Figure {
+  joints: Record<Limb, Block['at']>;
+  pieces: { at: Block['at']; size: Block['size']; color: string; limb?: Limb }[];
+}
+/** Where a figure stands and which way it faces, and where it goes when the model comes apart. */
+interface Actor { home: Block['at']; facing: number; away: Block['travel']; during: Block['during']; pace?: number }
+/** How a figure is held right now, from where it stands. Angles are in radians. */
+interface Pose {
+  forward: number; side: number; up: number; turn: number; lean: number; spin: number; arm: number; stride: number; size: number;
 }
 interface Model {
   yaw: number;
@@ -50,7 +65,12 @@ interface Model {
   /** A picture for browsers without WebGL. */
   still: string;
   /** Made in Blender, or out of blocks. */
-  file?: string; blocks?: Block[]; lights?: Block[];
+  file?: string; blocks?: Block[]; lights?: Lamp[]; actors?: Actor[];
+  /** What its figures do. */
+  scene?: 'fight' | 'horde';
+  night?: boolean;
+  /** Where the slider starts, from 0 to 1. Without this it's fully apart. */
+  opensAt?: number;
   /** It lies on its side, so it needs less height on a phone. */
   flat?: boolean;
   /** Parts that sink in when they're clicked. */

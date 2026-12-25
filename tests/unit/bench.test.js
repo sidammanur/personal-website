@@ -4,6 +4,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { zstdDecompressSync } from 'node:zlib';
 import { placeAround } from '../../site/js/bench/labels.js';
 import { MODELS } from '../../site/js/bench/models.js';
+import { GROUND } from '../../site/js/bench/build.js';
+import { HIT_TIME, duel } from '../../site/js/bench/fight.js';
+import { noticing, shuffle } from '../../site/js/bench/horde.js';
 import { REBUILD_TIME, pairUp, progressAt } from '../../site/js/bench/rebuild.js';
 import { pressAt } from '../../site/js/bench/view.js';
 import { WORLDS, placeOf } from '../../site/js/bench/worlds.js';
@@ -84,28 +87,77 @@ test('the Blender files hold no pictures, and no paths or file names from a comp
 
 const spot = (at) => at.map((v) => Math.round(v * 100)).join();
 
-test('all versions share one footprint, and no two blocks fill the same spot', () => {
+test('no two blocks fill the same spot, and every part has a name and a picture', () => {
   for (const [name, { blocks, parts, still }] of Object.entries(WORLDS)) {
     for (const amount of [0, 0.3, 0.7, 1]) {
-      const whole = blocks.filter(({ size }) => size.every((side) => side === 1));
+      const whole = blocks.filter(({ size, actor }) => actor === undefined && size.every((side) => side === 1));
       assert.equal(new Set(whole.map((block) => spot(placeOf(block, amount)))).size, whole.length, `${name} at ${amount}`);
     }
-    for (const axis of [0, 2]) {
-      assert.equal(Math.min(...blocks.map(({ at }) => at[axis])), axis === 2 && name === '1.8.9' ? -3 : -4, name);
-      assert.ok(Math.max(...blocks.map(({ at }) => at[axis])) <= 4, name);
-    }
-    assert.deepEqual([...new Set(blocks.map(({ part }) => part))].sort(), parts.map((_, i) => i), name);
+    const named = new Set(blocks.map(({ part }) => part).filter((part) => part !== GROUND));
+    assert.deepEqual([...named].sort(), parts.map((_, i) => i), name);
     assert.ok(existsSync(new URL(`../../site/${still}`, import.meta.url)), still);
   }
 });
 
-test('the bridge breaks from the middle before the islands move', () => {
-  const { blocks } = WORLDS['1.8.9'];
-  const bridge = blocks.filter(({ part }) => part === 1).sort((a, b) => a.during[0] - b.during[0]);
-  assert.deepEqual(bridge.map(({ at }) => Math.abs(at[0])), [0, 1, 1, 2, 2]);
-  assert.ok(new Set(bridge.map(({ during }) => during[0])).size === bridge.length);
-  const islands = blocks.filter(({ part }) => part !== 1);
-  assert.ok(islands.every(({ during }) => during[0] >= Math.max(...bridge.map((block) => block.during[1]))));
+test('the bridge breaks from the middle after the fighters jump, and before the bases split', () => {
+  const { blocks, actors } = WORLDS['1.8.9'];
+  const bridge = blocks.filter(({ part }) => part === 2).sort((a, b) => a.during[0] - b.during[0]);
+  assert.deepEqual(bridge.map(({ at }) => Math.abs(at[0])), [0, 1, 1, 2, 2, 3, 3]);
+  assert.equal(new Set(bridge.map(({ during }) => during[0])).size, bridge.length);
+  const bases = blocks.filter(({ part, actor }) => part !== 2 && actor === undefined);
+  assert.ok(bases.every(({ during }) => during[0] >= Math.max(...bridge.map((block) => block.during[1]))));
+  // Each fighter is off its block before that block goes.
+  for (const { home, during } of actors) {
+    const under = bridge.filter(({ at }) => Math.abs(at[0] - home[0]) < 0.6);
+    assert.ok(under.length && under.every((block) => during[0] < block.during[0]));
+  }
+});
+
+test('the fighters trade hits every few seconds, and only a big hit knocks one off', () => {
+  const poses = [0, 1].map((side) => Array.from({ length: 1000 }, (_, i) => duel(side, { time: i * 10, still: false, hit: null })));
+  for (const side of poses) {
+    const lunges = side.filter(({ forward }, i) => i && forward > 0.4 && side[i - 1].forward <= 0.4).length;
+    assert.ok(lunges >= 2 && lunges <= 4, `${lunges} lunges in ten seconds`);
+    assert.ok(Math.min(...side.map(({ forward }) => forward)) < -0.5, 'gets knocked back');
+    assert.ok(side.every(({ up, size, forward }) => up >= 0 && size === 1 && forward > -1));
+  }
+});
+
+test('after a big hit the other one falls, comes back about a second later, and walks in again', () => {
+  for (const by of [0, 1]) {
+    const loser = (elapsed) => duel(1 - by, { time: 0, still: false, hit: { by, elapsed } });
+    const winner = (elapsed) => duel(by, { time: 0, still: false, hit: { by, elapsed } });
+    assert.ok(loser(900).up < -3);
+    assert.equal(loser(1000).size, 0);
+    assert.ok(loser(1300).size === 1 && loser(1300).forward < -3, 'on its own base');
+    assert.ok(Math.abs(loser(HIT_TIME - 1).forward) < 0.1);
+    for (let t = 0; t < HIT_TIME; t += 10) assert.ok(winner(t).size === 1 && winner(t).up === 0);
+  }
+});
+
+test('held still, nothing moves by itself, but a hit still shows', () => {
+  for (const side of [0, 1]) assert.deepEqual(duel(side, { time: 0, still: true, hit: null }), duel(side, { time: 9999, still: true, hit: null }));
+  for (let i = 0; i < 10; i++) assert.deepEqual(shuffle(i, 1, { time: 0, still: true, apart: 0 }), shuffle(i, 1, { time: 9999, still: true, apart: 0 }));
+  assert.ok(duel(1, { time: 0, still: true, hit: { by: 0, elapsed: 100 } }).forward < -3);
+});
+
+test('the horde comes from every side and stays outside the wall', () => {
+  const { actors, blocks } = WORLDS['1.12'];
+  assert.equal(actors.length, 10);
+  const wall = Math.max(...blocks.filter(({ part }) => part === 1).map(({ at }) => at[0]));
+  for (const [axis, sign] of [[0, -1], [0, 1], [2, -1], [2, 1]]) assert.ok(actors.some(({ home }) => home[axis] * sign > wall + 1));
+  actors.forEach(({ home, facing, pace }, i) => {
+    for (let time = 0; time < 40000; time += 50) {
+      const { forward } = shuffle(i, pace, { time, still: false, apart: 0 });
+      const [x, z] = [home[0] + Math.sin(facing) * forward, home[2] + Math.cos(facing) * forward];
+      assert.ok(Math.max(Math.abs(x), Math.abs(z)) > wall + 0.7, `${i} at ${time}`);
+    }
+  });
+});
+
+test('only the nearest few notice something, nearest first', () => {
+  assert.deepEqual(noticing([[0, 0], [1, 0], [20, 0], [3, 0], [2, 0], [4, 0]], { x: 0, z: 0 }), [0, 1, 4, 3]);
+  assert.deepEqual(noticing([[20, 0]], { x: 0, z: 0 }), []);
 });
 
 test('each layer of the deep is darker than the one above, and what is in the dark stays below its walls', () => {
