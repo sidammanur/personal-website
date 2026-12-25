@@ -75,6 +75,22 @@ html:not(.js) .needs-js { display: none; }
   pointer-events: none;
 }
 
+/* ---- the dark sections' background: a faint grid of dots, and stepped rails down the sides when there's room ---- */
+.intro, .mods, .contact {
+  --dots: radial-gradient(circle, rgb(240 231 218 / 0.13) 1px, transparent 1.5px);
+  background-image: var(--dots);
+  background-position: 0 0;
+  background-size: 40px 40px;
+}
+@media (min-width: 1200px) {
+  .intro, .mods, .contact {
+    background-image: url(../img/rail-left.svg), url(../img/rail-right.svg), var(--dots);
+    background-position: 16px 0, right 16px top 0, 0 0;
+    background-repeat: repeat-y, repeat-y, repeat;
+    background-size: 24px 480px, 24px 480px, 40px 40px;
+  }
+}
+
 /* ---- intro ---- */
 .intro {
   position: relative;
@@ -210,7 +226,7 @@ html:not(.js) .needs-js { display: none; }
 /* ---- things i mod ---- */
 .mods {
   padding: clamp(56px, 6vw, 88px) var(--gutter) clamp(48px, 5vw, 72px);
-  background: var(--moss-900);
+  background-color: var(--moss-900);
 }
 .mods-inner { max-width: var(--page); margin: 0 auto; }
 .mods-head {
@@ -319,7 +335,14 @@ html:not(.js) .needs-js { display: none; }
 }
 
 /* ---- contact ---- */
-.contact { padding: clamp(48px, 5vw, 72px) var(--gutter); }
+.contact { position: relative; padding: clamp(48px, 5vw, 72px) var(--gutter); }
+.contact::before {
+  position: absolute;
+  inset: 0 var(--gutter) auto;
+  height: 10px;
+  background: url(../img/notch.svg) 0 0 / 100% 100% no-repeat;
+  content: '';
+}
 .contact-inner {
   display: flex;
   flex-wrap: wrap;

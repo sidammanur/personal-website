@@ -9,6 +9,8 @@ const GAP = 6;
 const EDGE = 8;
 /** How far the probe cursor hangs below the point it's pointing at. */
 const CURSOR_HEIGHT = 26;
+/** After a tap, a browser can act as if a mouse were at the same spot, for about this long. */
+const AFTER_TOUCH = 600;
 
 export function startPreviews() {
   const label = document.createElement('div');
@@ -22,6 +24,7 @@ export function startPreviews() {
   let timer = 0;
   /** The lowest the mouse has been on this link, so the label moves out from under the cursor and doesn't bob about. */
   let lowest = -Infinity;
+  let lastTouch = -Infinity;
 
   function place() {
     if (!link || label.hidden) return;
@@ -53,7 +56,7 @@ export function startPreviews() {
   for (const each of /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[aria-describedby]'))) {
     // A finger is about to follow the link, so it gets no label.
     each.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'touch') return;
+      if (event.pointerType === 'touch' || performance.now() - lastTouch < AFTER_TOUCH) return;
       show(each);
       lowest = event.clientY;
     });
@@ -66,6 +69,9 @@ export function startPreviews() {
     each.addEventListener('focus', () => { if (each.matches(':focus-visible')) show(each); });
     each.addEventListener('blur', () => { if (link === each) hide(); });
     each.addEventListener('click', hide);
+  }
+  for (const type of /** @type {const} */ (['pointerdown', 'pointerup'])) {
+    document.addEventListener(type, (event) => { if (event.pointerType === 'touch') lastTouch = performance.now(); }, true);
   }
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hide(); });
   addEventListener('scroll', place, { passive: true });

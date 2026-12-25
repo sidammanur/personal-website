@@ -64,7 +64,7 @@ function routeWires(blocks, { chip, lineEnds }) {
     const endY = Math.round(block.y + block.height / 2);
     const channel = endY >= startY ? i : blocks.length - 1 - i;
     const x = chip.x - GRID - channel * WIRE_SPACING;
-    return { points: [[lineEnds[i].x + WIRE_START, startY], [x, startY], [x, endY], [block.x, endY]], heat: 0, swing: 0, phase: i * 1.7 };
+    return { points: [[lineEnds[i].x + WIRE_START, startY], [x, startY], [x, endY], [block.x, endY]], heat: 0 };
   });
 }
 
@@ -117,7 +117,8 @@ function routeTraces({ width, height, chip, text, buttonsBottom }, wires) {
     const path = [[x, y]];
     used[idOf(x, y)] = 1;
     for (let turn = 0; turn < turns; turn++) {
-      const length = turn || !firstRun ? 2 + Math.floor(random() * 8) : firstRun;
+      // Runs from pins are shorter, so they leave each other room.
+      const length = turn || !firstRun ? (pin ? 2 + Math.floor(random() * 5) : 3 + Math.floor(random() * 9)) : firstRun;
       for (let i = 0; i < length; i++) {
         const nextX = x + DIRECTIONS[direction][0];
         const nextY = y + DIRECTIONS[direction][1];
@@ -150,7 +151,7 @@ function routeTraces({ width, height, chip, text, buttonsBottom }, wires) {
     pins.right.push(y * GRID);
     if (n % 2 === 0) walk(columnBeside, y, RIGHT, 2 + Math.floor(random() * 3), 1 + ((n * 3) % 5), [chipRight + PIN_LENGTH, y * GRID]);
   }
-  for (let n = 0; n < (columns * rows) / 2.5; n++) {
+  for (let n = 0; n < (columns * rows) / 6; n++) {
     walk(Math.floor(random() * (columns + 1)), Math.floor(random() * (rows + 1)), Math.floor(random() * 4), 2 + Math.floor(random() * 4), 0, null);
   }
 

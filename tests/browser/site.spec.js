@@ -807,7 +807,7 @@ test('a link says where it goes, once it has been pointed at or focused', async 
   for (const [selector, words] of [
     ['[data-wire="0"] a', 'live demo'], ['[data-wire="1"] a', 'live demo'], ['[data-wire="2"] a', code], ['[data-wire="3"] a', 'tamuacpc.org'],
     ...['#intro', '#contact'].flatMap((part) => [[`${part} a[href^="mailto:"]`, 'write me an email'], [`${part} .links a[href*="github"]`, 'github.com/sidammanur'], [`${part} .links a[href*="linkedin"]`, 'linkedin.com/in/siddharth-ammanur']]),
-    ...['live demo', 'live demo', 'jump to frame fields', 'tamuacpc.org', 'jump to cs club', 'jump to honor society'].map((text, i) => [`.chip-block:nth-child(${i + 1})`, text]),
+    ...['live demo', 'live demo', code, 'tamuacpc.org', 'jump to cs club', 'jump to honor society'].map((text, i) => [`.chip-block:nth-child(${i + 1})`, text]),
   ]) {
     const link = page.locator(selector);
     await link.scrollIntoViewIfNeeded();
@@ -966,6 +966,28 @@ test('the chip stops moving when paused, still lights up, and starts again', asy
   expect(await moves()).toBe(true);
 });
 
+test('the frame fields block opens the repo, and pointing at it moves no wire', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  const block = page.locator('.chip-block').nth(2);
+  await expect(block).toHaveAttribute('href', 'https://github.com/sidammanur/3DFrameFieldVisualization');
+  // Only wires are drawn with round ends. Collect the shape of each one while it's pointed at.
+  await page.evaluate(() => {
+    const { prototype } = CanvasRenderingContext2D;
+    const { beginPath, moveTo, lineTo, stroke } = prototype;
+    let shape = [];
+    window.wires = new Set();
+    window.strokes = 0;
+    prototype.beginPath = function begin() { shape = []; return beginPath.call(this); };
+    prototype.moveTo = function move(x, y) { shape.push(x, y); return moveTo.call(this, x, y); };
+    prototype.lineTo = function line(x, y) { shape.push(x, y); return lineTo.call(this, x, y); };
+    prototype.stroke = function draw() { if (this.lineCap === 'round') { window.strokes++; window.wires.add(shape.join()); } return stroke.call(this); };
+  });
+  await block.hover();
+  await expect.poll(() => page.evaluate(() => window.strokes)).toBeGreaterThan(30);
+  expect(await page.evaluate(() => window.wires.size)).toBe(6);
+});
+
 test('with reduced motion there is no pause button', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
@@ -1077,8 +1099,8 @@ test.describe('with a finger', () => {
       window.labels = 0;
       new MutationObserver(() => { if (!document.querySelector('.preview').hidden) window.labels++; }).observe(document.querySelector('.preview'), { attributes: true });
     });
-    await page.locator('.chip-block').nth(2).tap();
-    await expect(page).toHaveURL(/#research$/);
+    await page.getByRole('link', { name: 'cs club' }).tap();
+    await expect(page).toHaveURL(/#cs-club$/);
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.labels)).toBe(0);
   });

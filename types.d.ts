@@ -27,7 +27,7 @@ interface Trace {
   points: XY[]; edges: Edge[]; rest: number; phase: number; pin: XY | null;
   jumps: [Jump | null, Jump | null]; arriving: Jump[];
 }
-interface Wire { points: XY[]; heat: number; swing: number; phase: number }
+interface Wire { points: XY[]; heat: number }
 interface ChipBlock extends Box { name: string; color: string; heat: number }
 interface ChipScene {
   width: number; height: number; chip: { x: number; y: number; size: number }; text: Box;
