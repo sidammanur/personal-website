@@ -31,24 +31,6 @@ export const circle = (radius, sides = 22) => Array.from({ length: sides }, (_, 
 /** @param {XY[]} outline @param {number} x @param {number} y @returns {XY[]} */
 export const moved = (outline, x, y) => outline.map(([px, py]) => [px + x, py + y]);
 
-/** A smooth closed curve through the points (Catmull-Rom). @param {XY[]} points @param {number} [steps] @returns {XY[]} */
-export function smooth(points, steps = 5) {
-  const count = points.length;
-  /** @type {XY[]} */
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const [a, b, c, d] = [-1, 0, 1, 2].map((offset) => points[(i + offset + count) % count]);
-    for (let step = 0; step < steps; step++) {
-      const t = step / steps;
-      const along = (axis) => 0.5 * (2 * b[axis] + (c[axis] - a[axis]) * t
-        + (2 * a[axis] - 5 * b[axis] + 4 * c[axis] - d[axis]) * t ** 2
-        + (3 * b[axis] - a[axis] - 3 * c[axis] + d[axis]) * t ** 3);
-      out.push([along(0), along(1)]);
-    }
-  }
-  return out;
-}
-
 /**
  * @param {XY[]} outline @param {number} z @param {number} height @param {string} color
  * @param {number} [bottomScale] @param {number} [topScale] @param {XY} [centre] what the scales shrink towards
@@ -222,12 +204,6 @@ function orderWithin(part, index, yaw) {
   return /** @type {Placed[]} */ (cached.get(key));
 }
 
-/** How far a solid has moved. @param {ModelPart} part @param {Solid} solid @param {number} apart */
-export function liftOf(part, solid, apart) {
-  const [from, to] = solid.during ?? [0, 1];
-  return (solid.lift ?? part.lift) * Math.max(0, Math.min(1, (apart - from) / (to - from)));
-}
-
 /**
  * Everything to draw, far to near.
  * @param {Model} model @param {number} yaw @param {number} apart 0 is assembled, 1 is fully apart
@@ -239,11 +215,11 @@ export function arrange(model, yaw, apart) {
   let placed;
   if (alongX) {
     placed = paintOrder(model.parts.flatMap((part, index) => part.solids.map((solid) => (
-      { solid, part: index, offset: liftOf(part, solid, apart), insideNext: part.insideNext }))), yaw, true);
+      { solid, part: index, offset: part.lift * apart, insideNext: part.insideNext }))), yaw, true);
   } else {
     // These are stacks, so the parts only need to go from the bottom up.
     const layers = model.parts.map((part, index) => orderWithin(part, index, yaw).map((item) => (
-      { ...item, offset: liftOf(part, item.solid, apart) })));
+      { ...item, offset: part.lift * apart })));
     placed = (model.topDown ? layers.reverse() : layers).flat();
   }
   return placed.map((item) => ({ part: item.part, solid: item.solid, faces: buildFaces(item, yaw, alongX) }));

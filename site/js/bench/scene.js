@@ -1,6 +1,6 @@
 /** Shows the models made in Blender. Draws one frame each time it's asked, and nothing in between. */
 import * as three from '../vendor/three.js';
-import { marginsFor } from './labels.js';
+import { hasRoom, marginsFor } from './labels.js';
 
 /** The bundle has no types. */
 const {
@@ -19,6 +19,9 @@ const HEIGHT_TO_SCREEN = Math.sqrt(3) / 2;
 const FAR = 200;
 const SHADOW_SIZE = 256;
 const SHADOW_DARKNESS = 0.62;
+/** The part map is this much coarser than the page, and each part is drawn a little larger in it. */
+const CELL = 3;
+const GROW = 2;
 
 /** Evenly spread directions. The furthest vertices along these stand in for a whole part when it's measured. */
 const DIRECTIONS = Array.from({ length: 90 }, (_, i) => {
@@ -136,6 +139,48 @@ function createGroundShadow(renderer) {
   };
 }
 
+/** Draws each part in its own flat color, so the labels can be kept off the other parts. */
+function createPartMap(renderer) {
+  const target = new WebGLRenderTarget(1, 1);
+  const grow = { value: new Vector2() };
+  /** @type {Map<number, any>} */
+  const materials = new Map();
+  const materialFor = (part) => {
+    if (!materials.has(part)) {
+      materials.set(part, new ShaderMaterial({
+        side: 2,
+        uniforms: { part: { value: (part + 1) / 255 }, grow },
+        vertexShader: `uniform vec2 grow; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec2 out_ = (projectionMatrix * modelViewMatrix * vec4(normal, 0.0)).xy; gl_Position.xy += length(out_) > 0.0 ? normalize(out_) * grow : vec2(0.0); }`,
+        fragmentShader: 'uniform float part; void main() { gl_FragColor = vec4(part, 0.0, 0.0, 1.0); }',
+      }));
+    }
+    return materials.get(part);
+  };
+  /** @param {any} scene @param {any} camera @param {any[]} pieces @param {number} width @param {number} height @returns {PartMap} */
+  return function read(scene, camera, pieces, width, height) {
+    const columns = Math.ceil(width / CELL);
+    const rows = Math.ceil(height / CELL);
+    target.setSize(columns, rows);
+    grow.value.set((2 * GROW) / width, (2 * GROW) / height);
+    const meshes = pieces.flatMap((piece) => piece.meshes.map((mesh) => ({ mesh, part: piece.part, material: mesh.material })));
+    for (const { mesh, part } of meshes) mesh.material = materialFor(part);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, camera);
+    const pixels = new Uint8Array(columns * rows * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, columns, rows, pixels);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = true;
+    for (const { mesh, material } of meshes) mesh.material = material;
+    // The picture comes back upside down.
+    const cells = new Uint8Array(columns * rows);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) cells[(rows - 1 - y) * columns + x] = pixels[(y * columns + x) * 4];
+    return { cells, columns, rows, size: CELL };
+  };
+}
+
 /** @param {HTMLCanvasElement} canvas @param {() => void} onRestored called if the browser takes the graphics away and gives them back */
 export function createScene(canvas, onRestored) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -164,6 +209,7 @@ export function createScene(canvas, onRestored) {
   scene.add(turntable);
   const shadow = createGroundShadow(renderer);
   scene.add(shadow.ground);
+  const readPartMap = createPartMap(renderer);
 
   const loader = new GLTFLoader();
   /** @type {Map<string, Promise<any>>} */
@@ -233,7 +279,7 @@ export function createScene(canvas, onRestored) {
     },
     /**
      * @param {{ model: Model, yaw: number, apart: number, highlighted: number, width: number, height: number }} options
-     * @returns {ModelTag[] | null} where each part is, or null while the model is still loading
+     * @returns {PartMap | null} which part is seen where, or null while the model is still loading or names don't fit
      */
     draw({ model: settings, yaw, apart, highlighted, width, height }) {
       const model = loaded.get(settings.file ?? '');
@@ -261,7 +307,7 @@ export function createScene(canvas, onRestored) {
       const labels = marginsFor(settings, width);
       const fit = [settings.yaw, yaw].map((angle) => {
         const { left, right, top, bottom } = boundsOf(measure(model, angle, 1));
-        return Math.min((width - labels.before - labels.after - 24) / (right - left), (height - (settings.alongX ? 110 : 44)) / (bottom - top));
+        return Math.min((width - labels.before - labels.after - 24) / (right - left), (height - 44) / (bottom - top));
       });
       const scale = Math.min(...fit);
       const points = measure(model, yaw, apart);
@@ -284,12 +330,11 @@ export function createScene(canvas, onRestored) {
       shadow.update(scene, reach * 1.35, reach);
       renderer.render(scene, camera);
 
-      return settings.parts.map((part, index) => {
-        const own = points.filter((_, i) => model.pieces[i].part === index).flat().map(([x, y]) => [originX + x * scale, originY + y * scale]);
-        const furthest = (axis, sign) => own.reduce((best, p) => (p[axis] * sign > best[axis] * sign ? p : best));
-        const [left, right, top, bottom] = [furthest(0, -1), furthest(0, 1), furthest(1, -1), furthest(1, 1)];
-        return { part: index, name: part.name, labelLeft: Boolean(part.labelLeft), left: left[0], leftY: left[1], right: right[0], rightY: right[1], top: top[1], bottom: bottom[1] };
-      });
+      if (!hasRoom(width)) return null;
+      shadow.ground.visible = false;
+      const map = readPartMap(scene, camera, model.pieces, width, height);
+      shadow.ground.visible = true;
+      return map;
     },
     /** The part at a spot on the canvas, or -1. @param {number} x @param {number} y */
     pick(x, y) {

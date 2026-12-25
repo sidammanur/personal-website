@@ -90,11 +90,13 @@ export function startBench(reducedMotion) {
     const height = stage.clientHeight;
     const context = prepareCanvas(canvas, width, height);
     solidCanvas.hidden = !model().file;
+    /** @type {PartMap | null} */
+    let map = null;
     if (model().file) {
-      const tags = scene?.draw({ model: model(), yaw, apart, highlighted, width, height });
-      drawn = { faces: [], lights: [], tags: tags ?? [] };
+      map = scene?.draw({ model: model(), yaw, apart, highlighted, width, height }) ?? null;
+      drawn = { faces: [], lights: [], tags: [] };
     } else drawn = drawModel(context, { model: model(), yaw, apart, highlighted, width, height, edgeColor, lightLevel });
-    labels.place(model(), drawn.tags, { width, height, turnedAround: Math.cos(yaw) < 0, apart, highlighted });
+    labels.place(model(), drawn.tags, { width, height, apart, highlighted, map });
   }
   /** Fade the lights out as the pointer gets close, and back once it leaves. */
   function dimLights() {

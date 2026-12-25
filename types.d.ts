@@ -41,19 +41,17 @@ interface Pulse { trace: number; at: number; direction: 1 | -1; time: number; ho
 interface Solid {
   outline: XY[]; z: number; height: number; color: string;
   bottomScale: number; topScale: number; centre: XY;
-  /** Moves this far instead of its part's lift, during this stretch of the opening. */
-  lift?: number; during?: [from: number, to: number];
   /** A coil with this many turns, instead of a closed shape. */
   turns?: number;
   /** Drawn as lines only, or as a light that can go out. */
   look?: 'edges' | 'light';
 }
 /** `lift` is how far the part moves when the model is fully apart. */
-interface ModelPart { name: string; lift: number; solids: Solid[]; labelLeft?: boolean; insideNext?: boolean }
+interface ModelPart { name: string; lift: number; solids: Solid[]; insideNext?: boolean }
 interface Model {
   /** A model made in Blender, instead of solids. */
   file?: string;
-  yaw: number; alongX?: boolean; labelBothSides?: boolean; parts: ModelPart[];
+  yaw: number; alongX?: boolean; parts: ModelPart[];
   /** Parts are listed from the top down. */
   topDown?: boolean;
   /** Dim parts by darkening them, so nothing inside shows through. */
@@ -64,6 +62,8 @@ type Projected = [screenX: number, screenY: number, depth: number, height: numbe
 interface Face { points: Projected[]; light: number; side: number }
 interface ModelTag {
   part: number; name: string; left: number; top: number; right: number; bottom: number;
-  leftY: number; rightY: number; labelLeft: boolean;
+  rightY: number;
 }
+/** Which part is seen at each spot, row by row: its number plus one, or 0 where there's nothing. */
+interface PartMap { cells: Uint8Array; columns: number; rows: number; size: number }
 interface PlacedLabel { part: number; from: XY; to: XY; x: number; y: number; align: 'left' | 'right' | 'centre' }

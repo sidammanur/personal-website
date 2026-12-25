@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { arrange, buildFaces, extrude, liftOf, paintOrder, roundedBox, signedArea } from '../../site/js/bench/geometry.js';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { zstdDecompressSync } from 'node:zlib';
+import { arrange, buildFaces, extrude, paintOrder, roundedBox, signedArea } from '../../site/js/bench/geometry.js';
+import { placeAround } from '../../site/js/bench/labels.js';
 import { KEYBOARD_ROWS, MODELS } from '../../site/js/bench/models.js';
 
 const TURNS = Array.from({ length: 24 }, (_, i) => (i / 24) * 2 * Math.PI);
@@ -59,7 +61,7 @@ test('models from Blender hold every part, stay small, and need nothing decoded'
     // Sizes are in the file's own integers. As fractions they'd make every part too small to point at.
     for (const { type, min, max } of gltf.accessors.filter((a) => a.min)) {
       assert.equal(type, 'VEC3');
-      assert.ok([...min, ...max].every(Number.isInteger) && Math.max(...max) > 1000, `${file}: ${min} to ${max}`);
+      assert.ok([...min, ...max].every(Number.isInteger) && Math.max(...[...min, ...max].map(Math.abs)) > 1000, `${file}: ${min} to ${max}`);
     }
     assert.equal(gltf.images, undefined);
     // Draco and Meshopt need WebAssembly, which the site's security policy blocks.
@@ -91,15 +93,6 @@ test('the lead tube is always painted before the barrel it slides into', () => {
     const order = arrange(model, yaw, 0).map((item) => item.part);
     assert.ok(order.indexOf(tube) < order.indexOf(barrel));
   }
-});
-
-test("the guitar's cavity cover is off before the preamp board moves", () => {
-  const part = MODELS.guitar.parts.find((p) => p.name === 'hidden preamp');
-  const [board] = part.solids;
-  const cover = part.solids.at(-1);
-  assert.equal(liftOf(part, board, 0.45), 0);
-  assert.equal(liftOf(part, cover, 0.45), cover.lift);
-  assert.ok(liftOf(part, board, 1) > 1 && liftOf(part, board, 1) < liftOf(part, cover, 1));
 });
 
 test("the walls of the dark layer are painted after what's inside, from every side", () => {
@@ -139,4 +132,40 @@ test('the ocean stacks with no gaps, and what is in the dark stays below its wal
   for (let i = 1; i < spans.length; i++) assert.equal(spans[i][1], spans[i - 1][0]);
   const dark = MODELS.minecraft.parts[2];
   for (const solid of dark.solids) assert.ok(solid.z + solid.height <= spans[2][1]);
+});
+
+/** A part map from a drawing where each letter is a part. */
+const mapOf = (drawing, size) => ({ size, rows: drawing.length, columns: drawing[0].length, cells: Uint8Array.from(drawing.join(''), (c) => (c === '.' ? 0 : c.charCodeAt(0) - 96)) });
+
+test('names go in empty space, and no line crosses another part', () => {
+  const empty = '.'.repeat(60);
+  const row = (text) => text.padStart(30 + Math.ceil(text.length / 2), '.').padEnd(60, '.');
+  const map = mapOf([...Array(6).fill(empty), ...Array(6).fill(row('aaaaaaaaaaaa')), ...Array(4).fill(row('bbbbcccccccc')), ...Array(8).fill(row('cccccccccccc')), ...Array(6).fill(empty)], 10);
+  const names = ['a', 'b', 'c'];
+  const width = 600;
+  const height = map.rows * 10;
+  const placed = placeAround(names, map, { width, height, measure: () => 50 });
+  assert.deepEqual(placed.map(({ part }) => part).sort(), [0, 1, 2]);
+  const at = (x, y) => map.cells[Math.floor(y / 10) * map.columns + Math.floor(x / 10)] ?? 0;
+  for (const { from, to, x, y } of placed) {
+    for (let t = 0; t <= 1; t += 0.02) assert.equal(at(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t), 0);
+    for (const dx of [-25, 0, 25]) for (const dy of [-9, 9]) assert.equal(at(x + dx, y + dy), 0);
+    assert.ok(x >= 25 && x <= width - 25 && y >= 10 && y <= height - 10);
+  }
+});
+
+test('a part with others all around it gets no name', () => {
+  const map = mapOf(['....................', '......aaaaaaaa......', '......aabbbbaa......', '......aaaaaaaa......', '....................'], 30);
+  assert.deepEqual(placeAround(['a', 'b'], map, { width: 600, height: 150, measure: () => 40 }).map(({ part }) => part), [0]);
+});
+
+test('the Blender files hold no pictures, and no paths or file names from a computer', () => {
+  const folder = new URL('../../models/', import.meta.url);
+  const files = readdirSync(folder);
+  assert.deepEqual(files.filter((name) => !/^(scripts|.+\.blend|\.DS_Store)$/.test(name)), []);
+  for (const name of files.filter((file) => file.endsWith('.blend'))) {
+    const data = zstdDecompressSync(readFileSync(new URL(name, folder))).toString('latin1');
+    assert.ok(data.startsWith('BLENDER') && data.length > 500_000, `${name} opened to ${data.length} characters`);
+    assert.deepEqual(data.match(/\/Users\/|\/home\/|[A-Z]:\\Users|\.(png|jpe?g|heic|webp|exr|hdr)\b/gi) ?? [], [], name);
+  }
 });

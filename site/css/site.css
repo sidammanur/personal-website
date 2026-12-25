@@ -294,6 +294,7 @@ html:not(.js) .needs-js { display: none; }
 .labels .modded { color: var(--gold-400); }
 .labels .lit { color: var(--gold-200); }
 .labels .dimmed { opacity: 0.4; }
+.labels .gone { display: none; }
 
 /* Minecraft versions, each a small cube. The cube's color becomes the color of the ocean's edge lines. */
 .versions { flex: 1 0 100%; }
@@ -319,7 +320,6 @@ html:not(.js) .needs-js { display: none; }
 .version-cubes path:nth-child(2) { fill-opacity: 0.75; }
 .version-cubes path:nth-child(3) { fill-opacity: 0.55; }
 .version-note { min-height: 1.45em; margin-top: 4px; color: var(--moss-300); }
-.versions-aside { margin-top: 4px; color: var(--moss-300); font-size: var(--size-small); }
 
 /* ---- contact ---- */
 .contact { padding: clamp(48px, 5vw, 72px) var(--gutter); }

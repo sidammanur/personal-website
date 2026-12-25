@@ -49,7 +49,7 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
 
   /** @type {ModelTag[]} */
   const tags = model.parts.map((part, index) => ({
-    part: index, name: part.name, labelLeft: Boolean(part.labelLeft), left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, leftY: 0, rightY: 0,
+    part: index, name: part.name, left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, rightY: 0,
   }));
   const drawn = [];
   /** @type {number[][]} */
@@ -65,10 +65,9 @@ export function drawModel(context, { model, yaw, apart, highlighted, width, heig
     const plainEdges = solid.outline.length > 9;
     for (const face of faces) {
       const points = face.points.map(([x, y]) => /** @type {XY} */ ([originX + x * scale, originY + y * scale]));
-      // A label points at what moves with its part, not at a cover that comes off separately.
-      for (const [x, y] of solid.lift === undefined ? points : []) {
+      for (const [x, y] of points) {
         if (x > tag.right) { tag.right = x; tag.rightY = y; }
-        if (x < tag.left) { tag.left = x; tag.leftY = y; }
+        if (x < tag.left) tag.left = x;
         tag.top = Math.min(tag.top, y);
         tag.bottom = Math.max(tag.bottom, y);
       }

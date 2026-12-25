@@ -3,20 +3,18 @@
  * The words next to each one are in index.html. Its part names have to match the names here, and the drawing's labels turn gold for the ones it lists as mods.
  */
 import { seededRandom } from '../chip/layout.js';
-import { circle, extrude, moved, roundedBox, smooth } from './geometry.js';
+import { circle, extrude, moved, roundedBox } from './geometry.js';
 
 const GOLD = '#E2BD72';
 const PLUM = '#7A4A66';
 const CREAM = '#EFE4D2';
 const MOSS = '#7E8C62';
-const WOOD = '#A8693F';
 const COAL = '#4A4245';
 const BRICK = '#B4503A';
 const STEEL = '#A9A6A1';
 
-/** A box or disc with its middle at x, y. */
+/** A box with its middle at x, y. */
 const boxAt = (x, y, width, height, radius, z, rise, color, steps = 4) => extrude(moved(roundedBox(width, height, radius, steps), x, y), z, rise, color);
-const discAt = (x, y, radius, z, rise, color, sides = 22) => extrude(moved(circle(radius, sides), x, y), z, rise, color);
 
 /* ---- keyboard ---- */
 
@@ -74,131 +72,10 @@ function keyboard() {
   };
 }
 
-/* ---- mouse ---- */
+/* ---- mouse, guitar and bass ---- */
 
-/** Made in Blender, so only the names of its parts are here, from the top down. */
-const mouse = () => ({
-  yaw: 2.52,
-  file: 'models/mouse.glb',
-  parts: ['shell', 'grips', 'scroll wheel', 'switches', 'board', 'battery', 'bottom shell', 'skates'].map((name) => ({ name, lift: 0, solids: [] })),
-});
-
-/* ---- guitar and bass ---- */
-
-/** @type {XY[]} */
-const GUITAR_BODY = [
-  [-8.7, 0], [-8.35, -2.1], [-6.9, -2.75], [-5.4, -2.05], [-4.3, -1.8], [-3.1, -2.4], [-1.75, -2.45], [-1.5, -1.75], [-2.55, -0.85],
-  [-2.75, 0], [-2.55, 0.85], [-1, 1.8], [-1.3, 2.5], [-3, 2.5], [-4.3, 1.9], [-5.4, 2.15], [-6.9, 2.8], [-8.35, 2.1],
-];
-
-const strings = (count, spacing, from, to) => Array.from({ length: count }, (_, i) => {
-  const y = (i - (count - 1) / 2) * spacing;
-  return extrude([[from, y - 0.02], [to, y * 0.8 - 0.02], [to, y * 0.8 + 0.02], [from, y + 0.02]], 1.5, 0.03, CREAM);
-});
-
-/** Neck, fretboard, frets and headstock. */
-function neck(length, halfWidth) {
-  const w = halfWidth;
-  const nut = -2.9 + length;
-  /** @type {XY[]} */
-  const taper = [[-3.2, -w], [nut, -w * 0.82], [nut, w * 0.82], [-3.2, w]];
-  const solids = [extrude(taper, 0.95, 0.28, WOOD), extrude(taper, 1.23, 0.08, '#5C3526')];
-  // Each fret shortens the string by the twelfth root of two.
-  for (let fret = 1; fret < 21; fret++) {
-    const x = nut - length * 0.96 * (1 - 2 ** (-fret / 12)) * 1.38;
-    if (x > -3.1) solids.push(extrude([[x, -w * 0.9], [x + 0.045, -w * 0.9], [x + 0.045, w * 0.9], [x, w * 0.9]], 1.31, 0.03, STEEL));
-  }
-  const headstock = smooth([
-    [nut, -w * 0.8], [nut + 0.5, -w * 1.35], [nut + 2.3, -w * 1.3], [nut + 2.65, -w * 0.2],
-    [nut + 2.3, w * 1.5], [nut + 0.5, w * 1.35], [nut, w * 0.8],
-  ], 4);
-  solids.push(extrude(headstock, 0.95, 0.24, WOOD));
-  return solids;
-}
-
-const tuners = (count, neckLength, halfWidth) => Array.from({ length: count }, (_, i) => {
-  const x = -2.4 + neckLength + Math.floor(i / 2) * (count > 4 ? 0.7 : 1.05) + 0.2;
-  const side = i % 2 ? 1 : -1;
-  return [
-    boxAt(x, side * halfWidth * 1.9, 0.3, 0.34, 0.08, 1, 0.16, GOLD, 2),
-    discAt(x, side * halfWidth * 0.75, 0.13, 1.19, 0.3, STEEL, 12),
-  ];
-}).flat();
-
-function guitar() {
-  const pickguard = smooth([
-    [-7.6, 0.9], [-6.9, 2.3], [-5.4, 1.65], [-4.2, 1.45], [-2.4, 2], [-2.1, 1.5], [-2.9, 0.7], [-3, -1], [-3.4, -1.3], [-6, -0.9],
-  ], 4);
-  return {
-    yaw: -0.42,
-    labelBothSides: true,
-    parts: [
-      { name: 'body', lift: 0, solids: [extrude(smooth(GUITAR_BODY), 0, 0.89, BRICK), boxAt(-7, -1.75, 1.4, 0.9, 0.1, 0.89, 0.01, '#332C2F')] },
-      {
-        name: 'hidden preamp',
-        lift: 1.2,
-        labelLeft: true,
-        solids: /** @type {Solid[]} */ ([
-          // The board waits for the cavity's cover to come off.
-          { ...boxAt(-7, -1.75, 1.2, 0.7, 0.05, 0.9, 0.05, MOSS), during: [0.45, 1] },
-          { ...boxAt(-7.2, -1.75, 0.4, 0.3, 0.03, 0.95, 0.02, COAL), during: [0.45, 1] },
-          { ...boxAt(-6.7, -1.75, 0.2, 0.4, 0.03, 0.95, 0.02, GOLD), during: [0.45, 1] },
-          { ...boxAt(-7, -1.75, 1.6, 1.1, 0.12, 0.97, 0.06, CREAM), lift: 2.6, during: [0, 0.45] },
-        ]),
-      },
-      {
-        name: 'pots and wiring',
-        // Low, so its line passes below the control cavity.
-        lift: 0.7,
-        labelLeft: true,
-        solids: [discAt(-7.1, 1.6, 0.3, 0.9, 0.3, STEEL, 14), discAt(-6.3, 1.85, 0.3, 0.9, 0.3, STEEL, 14), boxAt(-5.2, 1.4, 0.9, 0.3, 0.05, 0.9, 0.3, GOLD)],
-      },
-      { name: 'pickguard', lift: 2.5, solids: [extrude(pickguard, 0.92, 0.07, CREAM)] },
-      { name: 'pickups', lift: 3.7, solids: [-6.3, -5.05, -3.8].map((x) => boxAt(x, 0, 0.5, 1.7, 0.2, 1, 0.26, COAL)) },
-      {
-        name: 'bridge',
-        lift: 4.8,
-        labelLeft: true,
-        solids: [boxAt(-7.35, 0, 0.75, 1.7, 0.08, 1, 0.24, STEEL), ...[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => boxAt(-7.25, i * 0.26, 0.45, 0.2, 0.03, 1.24, 0.12, GOLD, 1))],
-      },
-      { name: 'neck and frets', lift: 5.9, solids: neck(9.6, 0.46) },
-      { name: 'tuners and strings', lift: 7.4, solids: [...tuners(6, 9.6, 0.46), ...strings(6, 0.15, -7.2, 7.1)] },
-    ],
-  };
-}
-
-function bass() {
-  // The guitar's outline, slanted and a little narrower.
-  const body = GUITAR_BODY.map(([x, y]) => /** @type {XY} */ ([x + y * 0.175, y * 0.95]));
-  return {
-    yaw: -0.42,
-    labelBothSides: true,
-    parts: [
-      { name: 'body', lift: 0, solids: [extrude(smooth(body), 0, 0.95, WOOD)] },
-      // Low enough that the preamp's line passes above it.
-      { name: 'battery', lift: 0.7, labelLeft: true, solids: [boxAt(-7.6, -1.2, 0.95, 0.55, 0.06, 0.95, 0.3, GOLD)] },
-      { name: 'preamp', lift: 2.5, labelLeft: true, solids: [boxAt(-5.6, 1.35, 2.4, 0.8, 0.06, 0.95, 0.12, MOSS), ...[-6.5, -5.9].map((x) => discAt(x, 1.35, 0.22, 1.07, 0.3, STEEL, 14))] },
-      {
-        name: 'pickup',
-        lift: 4.2,
-        solids: [
-          boxAt(-5.7, -0.1, 1.3, 1.75, 0.3, 1, 0.28, COAL),
-          ...Array.from({ length: 8 }, (_, i) => discAt(-6 + Math.floor(i / 4) * 0.6, -0.68 + (i % 4) * 0.39, 0.13, 1.28, 0.06, STEEL, 12)),
-        ],
-      },
-      // It stands higher than the preamp's other knobs, because it's pulled up.
-      { name: 'push-pull knob', lift: 5.6, solids: [discAt(-4.7, 1.35, 0.09, 1.07, 0.5, STEEL, 10), discAt(-4.7, 1.35, 0.24, 1.57, 0.32, GOLD, 14)] },
-      {
-        name: 'bridge',
-        lift: 5.4,
-        labelLeft: true,
-        solids: [boxAt(-7.35, -0.1, 1.05, 1.7, 0.08, 1, 0.24, STEEL), ...[-1.5, -0.5, 0.5, 1.5].map((i) => boxAt(-7.2, i * 0.39 - 0.1, 0.5, 0.3, 0.03, 1.24, 0.14, GOLD, 1))],
-      },
-      { name: 'neck and frets', lift: 6.6, solids: neck(11, 0.5) },
-      { name: 'tuners and strings', lift: 8, solids: [...tuners(4, 11, 0.5), ...strings(4, 0.24, -7.2, 8.4)] },
-    ],
-  };
-}
+/** Made in Blender, so only the names of the parts are here. @param {string} name @param {number} yaw @param {string[]} parts @returns {Model} */
+const fromBlender = (name, yaw, parts) => ({ yaw, file: `models/${name}.glb`, parts: parts.map((part) => ({ name: part, lift: 0, solids: [] })) });
 
 /* ---- a column of ocean ---- */
 
@@ -286,9 +163,9 @@ function pencil() {
 /** In the order of the tabs. @type {Record<string, Model>} */
 export const MODELS = {
   keyboard: keyboard(),
-  mouse: mouse(),
-  guitar: guitar(),
-  bass: bass(),
+  mouse: fromBlender('mouse', 2.3, ['top shell', 'grips', 'scroll wheel', 'switches', 'board', 'battery', 'bottom shell', 'skates']),
+  guitar: fromBlender('guitar', -0.42, ['tuners and strings', 'neck and frets', 'pickups', 'bridge', 'pickguard', 'pots and wiring', 'hidden preamp', 'battery', 'body']),
+  bass: fromBlender('bass', -0.42, ['tuners and strings', 'neck and frets', 'pickup', 'bridge', 'push-pull knob', 'preamp', 'battery', 'body']),
   minecraft: ocean(),
   'mechanical pencil': pencil(),
 };

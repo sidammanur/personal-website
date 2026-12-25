@@ -255,7 +255,7 @@ test('bench: a mod is gold in the list and on the drawing, and each one lights t
   await toBench(page);
   const gold = 'rgb(226, 189, 114)';
   const lit = 'rgb(240, 207, 139)';
-  for (const [item, mod, plain] of [['keyboard', 'tape mod', 'plate'], ['mouse', 'shell', 'battery'], ['guitar', 'hidden preamp', 'body'], ['bass', 'push-pull knob', 'preamp'], ['mechanical pencil', 'push-point nib', 'tip']]) {
+  for (const [item, mod, plain] of [['keyboard', 'tape mod', 'plate'], ['mouse', 'top shell', 'battery'], ['guitar', 'hidden preamp', 'body'], ['bass', 'push-pull knob', 'preamp'], ['mechanical pencil', 'push-point nib', 'tip']]) {
     await page.getByRole('button', { name: item, exact: true }).click();
     await page.mouse.move(2, 2);
     const line = page.locator(`[data-item="${item}"] li`).filter({ hasText: mod });
@@ -337,7 +337,7 @@ test('bench: the mouse is a 3D model that turns, comes apart and lights up, and 
   await toBench(page);
   expect(fetched.filter((path) => /three|\.glb/.test(path))).toEqual([]);
   await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
-  await expect(page.locator('#labels').getByText('shell', { exact: true })).toBeVisible();
+  await expect(page.locator('#labels').getByText('top shell', { exact: true })).toBeVisible();
   expect(fetched.filter((path) => path.endsWith('.glb'))).toEqual(['/models/mouse.glb']);
   const apart = await solid(page);
   expect(apart.filled).toBeGreaterThan(300);
@@ -349,10 +349,16 @@ test('bench: the mouse is a 3D model that turns, comes apart and lights up, and 
   await expect.poll(async () => (await solid(page)).picture !== whole.picture).toBe(true);
   // Pointing at the middle of the drawing finds a part, and its line in the list.
   await page.locator('#apart').fill('100');
-  await expect(page.locator('#labels').getByText('shell', { exact: true })).toBeVisible();
+  await expect(page.locator('#labels').getByText('top shell', { exact: true })).toBeVisible();
   await drawn(page);
-  const line = await page.locator('#labels line').first().evaluate((element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.top }; });
-  await page.mouse.move(line.x - 60, line.y);
+  // The first line runs from the shell to its name, so a little past its start is the shell.
+  const spot = await page.locator('#labels line').first().evaluate((element) => {
+    const at = (name) => Number(element.getAttribute(name));
+    const box = element.ownerSVGElement.getBoundingClientRect();
+    const length = Math.hypot(at('x1') - at('x2'), at('y1') - at('y2'));
+    return { x: box.left + at('x1') + ((at('x1') - at('x2')) / length) * 40, y: box.top + at('y1') + ((at('y1') - at('y2')) / length) * 40 };
+  });
+  await page.mouse.move(spot.x, spot.y);
   await expect(page.locator('[data-item="mouse"] li').filter({ hasText: '3d printed, in place' })).toHaveClass('lit');
   await page.waitForTimeout(200);
   const before = await page.evaluate(() => window.draws);
@@ -373,7 +379,7 @@ test('bench: a model that arrives late does not disturb the tab chosen after it'
   await page.locator('#tabs').getByRole('button', { name: 'mouse' }).click();
   await expect(slider).toHaveValue('0');
   await asked;
-  await page.locator('#tabs').getByRole('button', { name: 'guitar' }).click();
+  await page.locator('#tabs').getByRole('button', { name: 'keyboard' }).click();
   const arrived = page.waitForResponse('**/mouse.glb');
   release();
   await (await arrived).finished();
@@ -384,6 +390,28 @@ test('bench: a model that arrives late does not disturb the tab chosen after it'
   const before = await picture();
   await slider.fill('20');
   await expect.poll(picture).not.toBe(before);
+});
+
+test('bench: every part of the 3D models has a name, and no line crosses another name', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await toBench(page);
+  for (const [item, count] of [['mouse', 8], ['guitar', 9], ['bass', 8]]) {
+    await page.locator('#tabs').getByRole('button', { name: String(item), exact: true }).click();
+    await expect(page.locator('#labels > :not(svg):visible')).toHaveCount(Number(count));
+    await drawn(page);
+    const crossed = await page.evaluate(() => {
+      const root = document.getElementById('labels').getBoundingClientRect();
+      const names = [...document.querySelectorAll('#labels > :not(svg)')].map((e) => ({ name: e.textContent, box: e.getBoundingClientRect() }));
+      return [...document.querySelectorAll('#labels line')].flatMap((line, i) => names.filter(({ box }, j) => i !== j && Array.from({ length: 41 }, (_, k) => k / 40).some((t) => {
+        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((key) => Number(line.getAttribute(key)));
+        const [x, y] = [root.left + x1 + (x2 - x1) * t, root.top + y1 + (y2 - y1) * t];
+        return x > box.left && x < box.right && y > box.top + 3 && y < box.bottom - 3;
+      })).map(({ name }) => `${names[i].name} crosses ${name}`));
+    });
+    expect(crossed).toEqual([]);
+  }
 });
 
 test('bench: without WebGL there is a picture instead, and no dead controls', async ({ page }) => {
@@ -403,7 +431,7 @@ test('bench: without WebGL there is a picture instead, and no dead controls', as
   await expect(page.locator('#apart')).toBeHidden();
   await expect(page.locator('#bench-canvas')).toBeHidden();
   await expect(page.locator('[data-item="mouse"] .also-inside')).toBeVisible();
-  await page.locator('#tabs').getByRole('button', { name: 'guitar' }).click();
+  await page.locator('#tabs').getByRole('button', { name: 'keyboard' }).click();
   await expect(picture).toBeHidden();
   await expect(page.locator('#apart')).toBeVisible();
 });
